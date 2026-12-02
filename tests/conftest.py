@@ -3,6 +3,7 @@
 # 2026-11-11 - smart-voca - 테스트 공용 도우미와 픽스처
 # 파일 위치: tests/conftest.py
 # 2026-11-25 SQLite 전환(ADR-25)에 맞춰 세션 픽스처·시각 고정·답안 도우미를 바꿈
+# 2026-12-02 비밀번호 해시 반복 횟수를 테스트에서만 줄임 (ADR-33)
 from __future__ import annotations
 
 import random
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from smartvoca.core import auth
 from smartvoca.core.models import Exam, QuestionFormat, Word
 from smartvoca.session import AppSession
 
@@ -58,6 +60,12 @@ def right_answers(exam: Exam, wrong_words: set[str] = frozenset()) -> list:
             index = question.answer_index
             answers.append((index + 1) % len(question.choices) if wrong else index)
     return answers
+
+
+@pytest.fixture(autouse=True)
+def fast_password_hash(monkeypatch):
+    """실제 반복 횟수(60만 번)면 해시 한 번에 수백 ms 라 테스트가 느려진다. 규칙 검사에는 1,000 번이면 충분하다."""
+    monkeypatch.setattr(auth, "PBKDF2_ITERATIONS", 1_000)
 
 
 @pytest.fixture

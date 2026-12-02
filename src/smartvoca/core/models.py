@@ -15,10 +15,20 @@ from enum import Enum
 
 CHOICE_COUNT = 4       # 4지선다
 GRADUATE_STREAK = 3    # 오답 시험에서 연속으로 이만큼 맞히면 오답 목록에서 뺀다
-DEFAULT_USER_ID = 1    # 로그인을 만들기 전까지 모든 기록은 이 사용자 것이다 (ADR-30)
+# 로그인을 만들기 전(2026-11-25 까지)의 기록이 쌓인 기본 사용자(guest). 비밀번호가 없어 로그인할 수 없다 (ADR-33).
+# AppSession 의 user_id 기본값이라 로직 테스트는 이 사용자로 돈다
+DEFAULT_USER_ID = 1
 
 MAX_WORD_LENGTH = 100
 MAX_MEANING_LENGTH = 300
+
+
+@dataclass(frozen=True)
+class User:
+    """로그인한 계정 (VOCA-FR-041). 비밀번호 해시는 저장소 밖으로 꺼내지 않는다."""
+
+    id: int
+    name: str
 
 
 @dataclass(frozen=True)

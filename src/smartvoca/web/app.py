@@ -12,6 +12,7 @@
   학교 서버가 /2026/voca-<학번>/ 아래로 옮겨도 그대로 동작한다 (R-04).
 
 2026-11-25 라우트를 기능별 모듈로 나눴다 (routes_study, routes_exam, routes_words, routes_stats).
+2026-12-02 로그인·회원 가입·로그아웃 routes_auth 추가 (ADR-33).
 """
 from __future__ import annotations
 
@@ -20,18 +21,19 @@ import secrets
 from flask import Flask
 
 from ..session import AppSession
-from . import routes_exam, routes_stats, routes_study, routes_words  # noqa: F401  라우트를 bp 에 붙인다
+from . import routes_auth, routes_exam, routes_stats, routes_study, routes_words  # noqa: F401  라우트를 bp 에 붙인다
 from .common import EXTENSION_KEY, MAX_UPLOAD_BYTES, WebContext, bp, template_globals
 from .state import StateStore
 
 
 def create_app(session: AppSession, secret_key: str | None = None) -> Flask:
     app = Flask(__name__)
-    # 쿠키(화면 상태 ID, flash 알림)에 서명하는 키. 환경변수 SECRET_KEY 로 받고,
-    # 없으면 기동할 때 무작위로 만든다 (NFR-004, R-08). 무작위면 서버를 다시 켤 때 진행 중인 화면만 사라진다.
+    # 쿠키(로그인한 계정, 화면 상태 ID, flash 알림)에 서명하는 키. 환경변수 SECRET_KEY 로 받고,
+    # 없으면 기동할 때 무작위로 만든다 (NFR-004, R-08). 무작위면 서버를 다시 켤 때 진행 중인 화면이 사라지고 다시 로그인해야 한다.
     app.secret_key = secret_key or secrets.token_hex(32)
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.config["SESSION_COOKIE_HTTPONLY"] = True  # 기본값이지만 로그인 쿠키라 분명히 적어 둔다: JS 가 읽지 못한다
     app.extensions[EXTENSION_KEY] = WebContext(session, StateStore())
     app.register_blueprint(bp)
     app.context_processor(template_globals)

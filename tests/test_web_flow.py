@@ -19,7 +19,8 @@ from conftest import DEFAULT_CSV, DEFAULT_DAY_COUNT, DEFAULT_WORD_COUNT, Clock
 from smartvoca.core.models import DayStatus, QuestionFormat
 from smartvoca.session import AppSession
 from smartvoca.web.app import create_app
-from smartvoca.web.common import EXTENSION_KEY, STATE_COOKIE_KEY
+from smartvoca.storage.db import TEST_USER_NAME, TEST_USER_PASSWORD
+from smartvoca.web.common import EXTENSION_KEY, STATE_COOKIE_KEY, WebContext
 from smartvoca.web.state import WebState
 
 
@@ -104,14 +105,24 @@ def app(tmp_path):
     return flask_app
 
 
+def login(client, name=TEST_USER_NAME, password=TEST_USER_PASSWORD):
+    return client.post("/login", data={"name": name, "password": password})
+
+
 @pytest.fixture
 def client(app):
-    return app.test_client()
+    """test 계정으로 로그인한 브라우저 하나 (로그인 필수, ADR-33)."""
+    browser = app.test_client()
+    assert login(browser).status_code == 302
+    return browser
 
 
 @pytest.fixture
 def ctx(app):
-    return app.extensions[EXTENSION_KEY]
+    """화면 상태 저장소와, 로그인한 test 계정의 세션 (ctx.session 으로 그 계정의 기록을 확인한다)."""
+    real = app.extensions[EXTENSION_KEY]
+    test_user = real.session.login(TEST_USER_NAME, TEST_USER_PASSWORD)
+    return WebContext(real.session.for_user(test_user.id), real.states)
 
 
 def state_of(client, ctx) -> WebState:
@@ -389,6 +400,8 @@ def test_시험_화면에는_메뉴_막대가_없다(client, ctx):
 
 def test_브라우저마다_진행_중인_카드가_따로다(app):
     first, second = app.test_client(), app.test_client()
+    login(first)
+    login(second)
     first.post("/study/today")
     assert second.get("/cards").headers["Location"] == "/"
     assert first.get("/cards").status_code == 200
@@ -401,9 +414,12 @@ def test_다른_사이트에서_보낸_요청은_거절한다(client, ctx):
     assert same.status_code == 302
 
 
-def test_프록시_뒤에서_https_출처라도_호스트가_같으면_받는다(client):
+def test_프록시_뒤에서_https_출처라도_호스트가_같으면_받는다(app):
     """학교 서버: 브라우저는 https 로 보내고 앱은 http 로 받는다 (ADR-30)."""
+    client = app.test_client()  # 쿠키는 호스트별이라 그 호스트에서 로그인한다
     headers = {"Host": "lab.example", "Origin": "https://lab.example"}
+    login_data = {"name": TEST_USER_NAME, "password": TEST_USER_PASSWORD}
+    assert client.post("/login", data=login_data, headers=headers).status_code == 302
     assert client.post("/study/today", headers=headers).status_code == 302
     referer = {"Host": "lab.example", "Referer": "https://lab.example/2026/voca-x/days"}
     assert client.post("/study/today", headers=referer).status_code == 302

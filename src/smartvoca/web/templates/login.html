@@ -1,0 +1,27 @@
+{#- 2026-12-02 - smart-voca - S-12 로그인 (VOCA-FR-041, ADR-33)
+    파일 위치: src/smartvoca/web/templates/login.html -#}
+{% extends "base.html" %}
+
+{% block title %}로그인 · 스마트 보카{% endblock %}
+{% block page_class %}page-narrow{% endblock %}
+
+{% block header %}
+  <header class="page-heading"><h1>로그인</h1></header>
+{% endblock %}
+
+{% block content %}
+  <form method="post" action="{{ url_for('main.login_submit') }}" class="panel form-stack" data-testid="login-form">
+    <label class="field">
+      <span class="field-label">아이디</span>
+      <input class="input" type="text" name="name" value="{{ name }}" autocomplete="username"
+             autocapitalize="none" spellcheck="false" required {% if not name %}autofocus{% endif %} data-testid="name">
+    </label>
+    <label class="field">
+      <span class="field-label">비밀번호</span>
+      <input class="input" type="password" name="password" autocomplete="current-password" required
+             {% if name %}autofocus{% endif %} data-testid="password">
+    </label>
+    <button class="button button-primary button-wide" data-testid="login">로그인</button>
+    <p class="muted center">계정이 없나요? <a href="{{ url_for('main.signup') }}" data-testid="to-signup">회원 가입</a></p>
+  </form>
+{% endblock %}

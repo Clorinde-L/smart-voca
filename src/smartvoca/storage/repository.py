@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # 2026-11-25 - smart-voca - DB 읽기·쓰기: 단어 CRUD, 암기·시험 이력, 오답 목록, 설정, 통계 집계 (ADR-25)
 # 파일 위치: src/smartvoca/storage/repository.py
+# 2026-12-02 계정 조회·추가 (VOCA-FR-041, ADR-33)
 """SQL 은 이 모듈에만 둔다. 함수는 열린 연결(conn)을 받고, commit 은 부른 쪽(db.transaction)이 한다.
 
 통계 값은 화면에 써 넣지 않고 이력 테이블에서 SQL 로 계산한다 (VOCA-FR-034).
@@ -21,6 +22,7 @@ from ..core.models import (
     Settings,
     StudyCard,
     TrendPoint,
+    User,
     Word,
     WordStat,
     WrongRecord,
@@ -33,6 +35,33 @@ class DuplicateWordError(Exception):
 
 class WordNotFoundError(Exception):
     """없는 단어 번호."""
+
+
+class DuplicateUserError(Exception):
+    """같은 아이디가 이미 있음."""
+
+
+# ── 계정 (VOCA-FR-041, 042) ─────────────────────────────────
+def get_user(conn: sqlite3.Connection, user_id: int) -> User | None:
+    row = conn.execute("SELECT id, name FROM app_user WHERE id = ?", (user_id,)).fetchone()
+    return User(row["id"], row["name"]) if row else None
+
+
+def find_user_for_login(conn: sqlite3.Connection, name: str) -> tuple[User, str | None] | None:
+    """아이디로 계정과 비밀번호 해시를 찾는다. 해시는 확인에만 쓰고 화면으로 넘기지 않는다."""
+    row = conn.execute("SELECT id, name, password_hash FROM app_user WHERE name = ?", (name,)).fetchone()
+    return (User(row["id"], row["name"]), row["password_hash"]) if row else None
+
+
+def add_user(conn: sqlite3.Connection, name: str, password_hash: str, now: str) -> int:
+    try:
+        cursor = conn.execute(
+            "INSERT INTO app_user (name, password_hash, created_at) VALUES (?, ?, ?)",
+            (name, password_hash, now),
+        )
+    except sqlite3.IntegrityError as error:  # name 열의 UNIQUE
+        raise DuplicateUserError(name) from error
+    return cursor.lastrowid
 
 
 # ── 단어 (VOCA-FR-001 ~ 004) ────────────────────────────────

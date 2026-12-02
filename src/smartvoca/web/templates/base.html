@@ -1,6 +1,7 @@
 {#- 2026-11-25 - smart-voca - 모든 화면의 공통 틀: 메뉴 막대, 알림 띠(DL-04), 확인 대화상자(DL-03)
     파일 위치: src/smartvoca/web/templates/base.html
-    2026-11-25 UI 개편: 메뉴 막대(ADR-22), 테마 전환(ADR-23) -#}
+    2026-11-25 UI 개편: 메뉴 막대(ADR-22), 테마 전환(ADR-23)
+    2026-12-02 로그인(ADR-33): 로그인 전에는 메뉴를 숨기고, 로그인하면 오른쪽 끝에 아이디·로그아웃 -#}
 <!doctype html>
 <html lang="ko">
 <head>
@@ -27,14 +28,16 @@
     <header class="topbar">
       <nav class="topbar-inner" aria-label="주 메뉴">
         <a class="brand" href="{{ url_for('main.home') }}"><span class="brand-mark">V</span><span class="brand-text">스마트 보카</span></a>
-        {% for label, endpoint, active_on in nav_items %}
+        {% if current_user %}{% for label, endpoint, active_on in nav_items %}
           <a class="nav-link{% if nav_endpoint in active_on %} is-active{% endif %}" href="{{ url_for(endpoint) }}"
              {% if nav_endpoint in active_on %}aria-current="page"{% endif %} data-testid="nav-{{ endpoint.split('.')[1] }}">
             {{- label -}}
             {%- if endpoint == "main.wrong_list" and nav_wrong_count %}<span class="nav-count">{{ nav_wrong_count }}</span>{% endif -%}
           </a>
-        {% endfor %}
+        {% endfor %}{% endif %}
         {#- 테마 고르기 (ADR-32): 밝기와 강조색을 따로 고른다. 열고 닫기는 <details> 가 하고, 고르기는 app.js 가 한다 -#}
+        {#- 테마·계정은 한 묶음으로 오른쪽 끝에 둔다. 좁은 화면에서 줄이 바뀌어도 함께 움직인다 -#}
+        <div class="topbar-end">
         <details class="theme-menu" data-theme-menu>
           <summary class="button button-ghost button-small" aria-label="화면 테마 고르기" title="화면 테마 고르기">◐ 테마</summary>
           <div class="theme-panel">
@@ -53,6 +56,14 @@
             </div>
           </div>
         </details>
+        {% if current_user %}
+          {#- 로그아웃은 POST 로만 받는다 (routes_auth.logout) -#}
+          <form method="post" action="{{ url_for('main.logout') }}" class="user-menu">
+            <span class="user-name" title="로그인한 아이디" data-testid="user-name">{{ current_user.name }}</span>
+            <button class="button button-ghost button-small" data-testid="logout">로그아웃</button>
+          </form>
+        {% endif %}
+        </div>
       </nav>
     </header>
   {% endblock %}

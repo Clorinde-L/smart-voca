@@ -10,6 +10,9 @@
 
 2026-11-25 저장소를 JSON 파일에서 SQLite 로 바꿨다 (ADR-25). 메서드마다 연결을 새로 연다:
 서버(gunicorn)는 요청을 여러 스레드에서 받을 수 있고, SQLite 연결은 스레드끼리 나눠 쓰면 안 된다.
+
+2026-12-02 로그인(VOCA-FR-041 ~ 043, ADR-33). 세션 하나는 사용자 한 명의 기록만 다룬다.
+화면은 요청마다 for_user(로그인한 계정) 로 그 사람의 세션을 받아 쓴다. 단어장은 모든 계정이 함께 쓴다.
 """
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from .core import auth
 from .core import exam as exam_logic
 from .core import progress as progress_logic
 from .core import review, schedule
@@ -41,6 +45,7 @@ from .core.models import (
     Settings,
     StudyCard,
     StudyKind,
+    User,
     ValidationIssue,
     Word,
     WrongEntry,
@@ -51,6 +56,14 @@ from .storage import db, repository, wordbook_csv
 
 class WordInputError(Exception):
     """단어 등록·수정 입력이 규칙에 맞지 않음. problems 를 그대로 사용자에게 보여 준다."""
+
+    def __init__(self, problems: Sequence[str]):
+        self.problems = tuple(problems)
+        super().__init__(" ".join(problems))
+
+
+class AccountInputError(Exception):
+    """회원 가입 입력이 규칙에 맞지 않거나 아이디가 이미 있음. problems 를 그대로 사용자에게 보여 준다."""
 
     def __init__(self, problems: Sequence[str]):
         self.problems = tuple(problems)
@@ -104,6 +117,14 @@ class AppSession:
     def db_path(self) -> Path:
         return self._db_path
 
+    @property
+    def user_id(self) -> int:
+        return self._user_id
+
+    def for_user(self, user_id: int) -> AppSession:
+        """같은 DB 를 쓰는, 다른 사용자의 세션. 만드는 비용은 거의 없다(연결은 메서드마다 연다)."""
+        return AppSession(self._db_path, user_id, self._rng, self._clock)
+
     def _now(self) -> str:
         return self._clock().isoformat(timespec="seconds")
 
@@ -118,6 +139,39 @@ class AppSession:
         tested = repository.day_tested_word_ids(conn, self._user_id)
         statuses = schedule.all_day_statuses(words, days, studied, tested)
         return _Progress(words, settings, days, statuses, studied)
+
+    # ── 계정 (VOCA-FR-041, 042) ─────────────────────────────
+    # 아래 셋은 "어느 사용자의 세션인지"와 상관없이 계정 전체를 다룬다
+    def find_user(self, user_id: int) -> User | None:
+        """쿠키에 든 계정 번호가 아직 있는가. DB 를 새로 만들었으면 없을 수 있다."""
+        with self._tx() as conn:
+            return repository.get_user(conn, user_id)
+
+    def register(self, name: str, password: str, password_confirm: str) -> User:
+        """회원 가입. 비밀번호는 해시로만 저장한다 (VOCA-FR-042). 설정은 기본값에서 시작한다."""
+        name = auth.normalize_user_name(name)
+        problems = auth.check_signup_input(name, password, password_confirm)
+        if problems:
+            raise AccountInputError(problems)
+        try:
+            with self._tx() as conn:
+                user_id = repository.add_user(conn, name, auth.hash_password(password), self._now())
+        except repository.DuplicateUserError:
+            raise AccountInputError([f'"{name}" 은(는) 이미 사용 중인 아이디입니다.']) from None
+        return User(user_id, name)
+
+    def login(self, name: str, password: str) -> User | None:
+        """아이디·비밀번호가 맞으면 그 계정, 아니면 None.
+
+        아이디가 없을 때도 해시를 한 번 계산한다. 그래야 응답 시간으로 "있는 아이디인지"를 알 수 없다.
+        """
+        with self._tx() as conn:
+            found = repository.find_user_for_login(conn, auth.normalize_user_name(name))
+        if found is None:
+            auth.hash_password(password)
+            return None
+        user, password_hash = found
+        return user if auth.verify_password(password, password_hash) else None
 
     # ── 조회 ────────────────────────────────────────────────
     def words(self) -> list[Word]:

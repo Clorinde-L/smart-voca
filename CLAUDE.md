@@ -273,13 +273,16 @@ smart-voca/
 ## 프로젝트 특화 메모
 
 - **설계 문서 우선**: 코드를 고치기 전에 `docs/` 의 해당 설계 문서를 확인한다. 요구사항은 `FR-xx` / `NFR-xx`,
-  결정은 `docs/설계_261111_결정 기록 v1.7` 의 `ADR-xx` 로 찾는다. 설계와 다르게 구현하게 되면 문서도 함께 고친다.
+  결정은 `docs/설계_261111_결정 기록 v1.8` 의 `ADR-xx` 로 찾는다. 설계와 다르게 구현하게 되면 문서도 함께 고친다.
 - **승인된 문서 수정**: `docs/` 의 문서는 사용자 승인 없이 고치지 않는다. 고칠 때는 문서 관리 규칙 5 의 `docs/` 문서 수정 절차(같은 파일 직접 수정)를 따른다.
 - **계층 규칙**: `core` 는 표준 라이브러리만 쓰고 파일을 다루지 않는다. 화면은 `AppSession` 만 부른다.
   색·글꼴은 `web/static/style.css` 의 `:root` 변수에만 둔다. 화면 판단(버튼 활성 등)은 `web/app.py`·`web/state.py` 에서 하고 템플릿·JS 는 그리기만 한다.
 - **기본 단어장**: `data/toeic_words.csv`(2,109개, 106일차)는 직접 고치지 않는다. 원본 `ai-agent/claude/261118_PDF단어장/data/toeic_words.tsv` 를
   고친 뒤 같은 폴더의 `script/build_csv.py` 로 다시 만든다. 원본은 토익 단어목록 PDF(`ai-agent/uploads/`)에서 뽑았고(ADR-15) 뜻은 검수 전이다.
   옛 단어장 원본 `261021_토익단어2000/` 은 기록으로만 남긴다. 단어 수가 바뀌면 `tests/conftest.py` 의 `DEFAULT_WORD_COUNT`·`DEFAULT_DAY_COUNT` 를 고친다.
+- **로그인 (ADR-33)**: 로그인·회원 가입 말고는 로그인해야 열린다. 시연 계정 `test` / `test1234` 는 `storage/db.py` 가 처음 켤 때 만든다.
+  화면 흐름 테스트의 `client` 픽스처는 test 계정으로 로그인해 두고, `ctx.session` 은 그 계정의 세션이다. 단어장은 계정 공용, 기록·설정은 계정별.
+  headless Chrome 은 로그인할 수 없으므로 로그인 뒤 화면은 Flask 테스트 클라이언트로 로그인해 HTML 을 만든 뒤 찍는다.
 - **화면 확인**: 확인용 서버를 띄운 뒤 headless Chrome 으로 찍는다.
   `"C:/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --window-size=960,760 --screenshot=파일.png http://127.0.0.1:포트/경로`.
   JS 동작(단축키, 0.3초 자동 넘김, 시험 중단 대화상자)은 pytest 로 검사하지 않으므로 바꿨으면 실제 브라우저에서 눌러 본다.

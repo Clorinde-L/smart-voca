@@ -194,6 +194,10 @@ a { color: inherit; }
 /* 고른 칩: 강조색 칩은 자기 강조색(data-accent 가 칩에도 붙어 있다)으로 테두리를 그린다 */
 .theme-chip[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
 .swatch { width: 14px; height: 14px; border-radius: 7px; background: var(--primary); }
+/* 로그인한 아이디·로그아웃 (ADR-33): 테마 메뉴 오른쪽. 둘을 .topbar-end 로 묶어 오른쪽 끝에 붙인다 */
+.topbar-end { margin-left: auto; display: flex; align-items: center; }
+.user-menu { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 0 6px; }
+.user-name { max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-weight: 600; font-size: 0.9375rem; padding-left: 6px; border-left: 1px solid var(--border); }
 
 /* ── 배치 ───────────────────────────────────────────────── */
 .page {
@@ -201,6 +205,7 @@ a { color: inherit; }
   display: flex; flex-direction: column; gap: var(--spacing);
 }
 .page.no-nav { min-height: 100vh; padding-top: var(--page-margin); }
+.page.page-narrow { max-width: 420px; padding-top: 48px; }  /* 로그인·회원 가입: 입력 칸만 있어 좁게 */
 .row { display: flex; align-items: center; gap: 10px; }
 .row-end { justify-content: flex-end; }
 .row.wrap { flex-wrap: wrap; }

@@ -5,22 +5,28 @@
 """app.py 가 500줄을 넘어 기능별 routes_*.py 로 나누면서 공통 부분을 여기로 옮겼다 (CLAUDE.md 개발 원칙 5).
 
 모든 라우트는 Blueprint "main" 하나에 붙는다. 그래서 엔드포인트 이름(main.home 등)은 나누기 전과 같다.
+
+2026-12-02 로그인(ADR-33): 로그인한 계정 번호를 서명된 쿠키에 두고, 요청마다 그 계정의 AppSession 을 g 에 꺼내 둔다.
+로그인·회원 가입 화면 말고는 로그인해야 들어갈 수 있다.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from flask import Blueprint, abort, current_app, flash, redirect, request, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, request, url_for
 from flask import session as cookie
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from ..core.models import GRADUATE_STREAK, DayStatus, Direction, ExamKind, QuestionFormat
+from ..core.models import GRADUATE_STREAK, DayStatus, Direction, ExamKind, QuestionFormat, User
 from ..session import AppSession
 from .state import CardMode, StateStore, WebState
 
 EXTENSION_KEY = "smartvoca"
 STATE_COOKIE_KEY = "sid"
+USER_COOKIE_KEY = "uid"       # 로그인한 계정 번호. 쿠키는 SECRET_KEY 로 서명돼 브라우저가 바꿀 수 없다
+# 로그인하지 않아도 들어갈 수 있는 화면 (static 은 CSS·JS 파일)
+PUBLIC_ENDPOINTS = {"main.login", "main.login_submit", "main.signup", "main.signup_submit", "static"}
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024   # 학교 서버는 20MB 까지 받는다. 단어장 CSV 는 수백 KB 다
 
 bp = Blueprint("main", __name__)
@@ -32,8 +38,29 @@ class WebContext:
     states: StateStore
 
 
-def app_session() -> AppSession:
+def base_session() -> AppSession:
+    """계정과 상관없는 일(로그인, 회원 가입)에 쓰는 세션."""
     return current_app.extensions[EXTENSION_KEY].session
+
+
+def app_session() -> AppSession:
+    """로그인한 계정의 세션. 기록·설정은 모두 이 계정 것으로 읽고 쓴다 (VOCA-FR-043, 062)."""
+    return g.user_session
+
+
+def current_user() -> User | None:
+    return g.get("user")
+
+
+def log_in(user: User) -> None:
+    """쿠키를 비우고 새로 시작한다. 로그인 전에 쓰던 화면 상태 ID(sid)도 버려,
+    다른 사람이 미리 심어 둔 ID 를 로그인 뒤에도 쓰는 일(세션 고정)을 막는다."""
+    cookie.clear()
+    cookie[USER_COOKIE_KEY] = user.id
+
+
+def log_out() -> None:
+    cookie.clear()
 
 
 def web_state() -> WebState:
@@ -103,7 +130,8 @@ def template_globals() -> dict:
         "nav_endpoint": None,
         "nav_wrong_count": 0,
     }
-    if request.endpoint:  # 오류 페이지 등 요청 정보가 없는 경우를 빼고
+    globals_["current_user"] = current_user()
+    if request.endpoint and current_user() is not None:  # 오류 페이지, 로그인 전 화면을 빼고
         globals_["nav_endpoint"] = _nav_endpoint()
         globals_["nav_wrong_count"] = len(app_session().wrong_list())
     return globals_
@@ -123,6 +151,27 @@ def _guard_request():
         origin = request.headers.get("Origin") or request.headers.get("Referer")
         if origin is not None and urlsplit(origin).netloc != request.host:
             abort(403)
+
+
+@bp.before_app_request
+def _require_login():
+    """쿠키의 계정을 확인하고, 로그인하지 않았으면 로그인 화면으로 보낸다 (ADR-33).
+
+    쿠키에 계정 번호가 있어도 DB 에 없으면(DB 를 새로 만든 경우) 로그아웃한 것으로 본다.
+    """
+    if request.endpoint == "static":  # CSS·JS 파일은 DB 를 볼 필요가 없다
+        return None
+    user_id = cookie.get(USER_COOKIE_KEY)
+    user = base_session().find_user(user_id) if isinstance(user_id, int) else None
+    if user is None:
+        if user_id is not None:
+            log_out()
+        if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:  # 없는 주소는 404 그대로
+            return None
+        return redirect(url_for("main.login"))
+    g.user = user
+    g.user_session = base_session().for_user(user.id)
+    return None
 
 
 @bp.app_errorhandler(RequestEntityTooLarge)

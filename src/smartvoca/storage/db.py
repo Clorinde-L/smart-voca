@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # 2026-11-25 - smart-voca - SQLite 연결, 테이블 자동 생성, 기본 단어장 등록 (VOCA-NFR-002, 003, ADR-25)
 # 파일 위치: src/smartvoca/storage/db.py
+# 2026-12-02 로그인(ADR-33): app_user.password_hash 열, 예전 DB 에 열 붙이기, 시연용 test 계정 만들기
 """DB 파일 위치는 부르는 쪽이 준다 (paths.db_path → 환경변수 DB_PATH, 서버는 /data/voca.db).
 
 처음 실행하면 테이블을 스스로 만들고(NFR-003), 빈 DB 에는 기본 단어장을 넣는다.
@@ -15,19 +16,26 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+from ..core import auth
 from ..core.models import DEFAULT_USER_ID, Settings
 from .wordbook_csv import read_wordbook_csv
 
-SCHEMA_VERSION = 1
-DEFAULT_USER_NAME = "guest"
+SCHEMA_VERSION = 2          # 2: app_user.password_hash (2026-12-02)
+DEFAULT_USER_NAME = "guest"  # 로그인 이전 기록의 주인. 비밀번호가 없어 로그인할 수 없다
+
+# 시연·채점용 공개 계정 (ADR-33). README 에 적어 두는 공개 정보라 비밀값(NFR-004)이 아니다.
+# 처음 켤 때 없으면 만든다. 이미 있으면 건드리지 않는다
+TEST_USER_NAME = "test"
+TEST_USER_PASSWORD = "test1234"
 
 # 테이블 정의 (데이터 설계서 §4). 이력 테이블은 영단어 글자도 함께 둔다:
 # 단어를 지워도 "그때 무엇을 외우고 틀렸는지"가 남아야 통계가 바뀌지 않는다 (word_id 는 NULL 이 된다)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS app_user (
-    id          INTEGER PRIMARY KEY,
-    name        TEXT    NOT NULL UNIQUE,
-    created_at  TEXT    NOT NULL
+    id              INTEGER PRIMARY KEY,
+    name            TEXT    NOT NULL UNIQUE,
+    password_hash   TEXT,
+    created_at      TEXT    NOT NULL
 );
 
 
@@ -129,13 +137,14 @@ def transaction(db_path: Path) -> Iterator[sqlite3.Connection]:
 
 
 def init_db(db_path: Path, default_csv_path: Path | None, now: str) -> int:
-    """테이블을 만들고 기본 사용자·설정을 넣는다. 처음 만든 DB 면 기본 단어장도 넣는다.
+    """테이블을 만들고 기본 사용자·설정, 시연용 test 계정을 넣는다. 처음 만든 DB 면 기본 단어장도 넣는다.
 
     넣은 기본 단어 수를 돌려준다 (이미 있던 DB 면 0).
     """
     with transaction(db_path) as conn:
         first_time = conn.execute("PRAGMA user_version").fetchone()[0] == 0
         conn.executescript(SCHEMA)
+        _add_missing_columns(conn)
         conn.execute(
             "INSERT OR IGNORE INTO app_user (id, name, created_at) VALUES (?, ?, ?)",
             (DEFAULT_USER_ID, DEFAULT_USER_NAME, now),
@@ -154,6 +163,11 @@ def init_db(db_path: Path, default_csv_path: Path | None, now: str) -> int:
                 now,
             ),
         )
+        if conn.execute("SELECT 1 FROM app_user WHERE name = ?", (TEST_USER_NAME,)).fetchone() is None:
+            conn.execute(
+                "INSERT INTO app_user (name, password_hash, created_at) VALUES (?, ?, ?)",
+                (TEST_USER_NAME, auth.hash_password(TEST_USER_PASSWORD), now),
+            )
         seeded = 0
         if first_time and default_csv_path is not None:
             parsed, issues = read_wordbook_csv(default_csv_path)
@@ -166,3 +180,14 @@ def init_db(db_path: Path, default_csv_path: Path | None, now: str) -> int:
             seeded = len(parsed.entries)
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return seeded
+
+
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    """예전 버전(SCHEMA_VERSION 1)으로 만든 DB 에 새 열을 붙인다.
+
+    CREATE TABLE IF NOT EXISTS 는 이미 있는 테이블을 고치지 않는다. 서버의 /data/voca.db 는
+    재배포해도 남으므로, 열이 없으면 ALTER TABLE 로 붙인다. 기존 기록은 그대로 남는다.
+    """
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(app_user)")}
+    if "password_hash" not in columns:
+        conn.execute("ALTER TABLE app_user ADD COLUMN password_hash TEXT")
