@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # 2026-11-11 - smart-voca - 일차 편성과 일차 상태 판정·진도 집계 (PR-02, PR-03)
 # 파일 위치: src/smartvoca/core/schedule.py
+# 2026-12-02 최근 학습 일차 (ADR-36)
 """진도 로직.
 
 일차는 저장하지 않고 단어 수와 하루 학습량에서 매번 계산한다 (VOCA-FR-011).
@@ -59,6 +60,22 @@ def current_day(statuses: Sequence[DayStatus]) -> int | None:
         if status is not DayStatus.DONE:
             return day_no
     return None
+
+
+def recent_day(statuses: Sequence[DayStatus], last_day: int | None) -> int | None:
+    """메인의 '최근 학습 일차' (2026-12-02, ADR-36). 모두 완료했으면 None.
+
+    last_day 는 마지막으로 카드를 보거나 일차 시험을 본 단어가 지금 속한 일차다.
+    - 그 일차를 아직 끝내지 않았으면 그 일차 (하던 데서 이어 간다)
+    - 끝냈으면 그 뒤의 안 끝낸 일차, 뒤에 없으면 안 끝낸 가장 앞 일차
+    - 학습한 적이 없으면 안 끝낸 가장 앞 일차 (처음이면 1일차)
+    """
+    if last_day is None or not 1 <= last_day <= len(statuses):
+        return current_day(statuses)
+    for day_no in range(last_day, len(statuses) + 1):
+        if statuses[day_no - 1] is not DayStatus.DONE:
+            return day_no
+    return current_day(statuses)
 
 
 def can_take_exam(status: DayStatus) -> bool:

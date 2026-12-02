@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from flask import flash, redirect, render_template, request, url_for
 
-from ..core.models import DAY_SIZE_RANGE, EXAM_COUNT_RANGE, REVIEW_COUNT_RANGE
+from ..core.models import DAY_SIZE_RANGE, REVIEW_COUNT_RANGE
 from ..core.validation import parse_settings
 from .common import app_session, bp, save_error
 
@@ -39,7 +39,6 @@ def settings():
         settings=app_session().settings(),
         day_size_range=DAY_SIZE_RANGE,
         review_count_range=REVIEW_COUNT_RANGE,
-        exam_count_range=EXAM_COUNT_RANGE,
     )
 
 

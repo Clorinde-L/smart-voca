@@ -1,7 +1,8 @@
 {#- 2026-11-25 - smart-voca - S-01 메인: 오늘의 학습과 현황
     파일 위치: src/smartvoca/web/templates/home.html
     2026-11-25 UI 개편: 메뉴 카드는 메뉴 막대로 옮기고 '일차 한눈에'를 더함 (ADR-22)
-    2026-12-02 UI 개편(ADR-34): '일차 한눈에'와 '실력 시험' 칸을 뺌. 일차는 일차 목록, 실력 시험은 왼쪽 메뉴에서 -#}
+    2026-12-02 UI 개편(ADR-34): '일차 한눈에'와 '실력 시험' 칸을 뺌. 일차는 일차 목록, 실력 시험은 왼쪽 메뉴에서
+    2026-12-02 '안 끝낸 가장 앞 일차' 대신 '최근 학습 일차' (ADR-36) -#}
 {% extends "base.html" %}
 {% from "macros.html" import key_hints, icon %}
 
@@ -17,7 +18,7 @@
   <section class="hero panel" aria-label="오늘의 학습">
     <div class="hero-top">
       <div class="hero-text">
-        <span class="hero-label">안 끝낸 가장 앞 일차</span>
+        <span class="hero-label">최근 학습 일차</span>
         {% if today %}
           <p class="hero-day" data-testid="today">{{ today.day_no }}일차</p>
           <p class="hero-sub">

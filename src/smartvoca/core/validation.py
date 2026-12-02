@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # 2026-11-25 - smart-voca - 사용자가 입력한 단어·설정값 검사 (VOCA-FR-001, 002, 061)
 # 파일 위치: src/smartvoca/core/validation.py
-# 2026-12-02 예문 검사 (ADR-35)
+# 2026-12-02 예문 검사 (ADR-35), 설정에서 시험 기본값 제거 (ADR-36)
 """입력 검사는 화면이 아니라 여기서 한다. 웹 폼이든 CSV 든 같은 규칙을 쓰기 위함이다."""
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ from collections.abc import Mapping
 
 from .models import (
     DAY_SIZE_RANGE,
-    EXAM_COUNT_RANGE,
     MAX_EXAMPLE_LENGTH,
     MAX_MEANING_LENGTH,
     MAX_WORD_LENGTH,
     REVIEW_COUNT_RANGE,
+    SELECTABLE_FORMATS,
     Direction,
     QuestionFormat,
     Settings,
@@ -75,16 +75,9 @@ def parse_settings(form: Mapping[str, str], current: Settings) -> tuple[Settings
     problems: list[str] = []
     day_size = _int_in_range(form.get("day_size"), DAY_SIZE_RANGE, "하루 학습량", problems)
     review_count = _int_in_range(form.get("review_count"), REVIEW_COUNT_RANGE, "복습 카드 수", problems)
-    exam_count = _int_in_range(form.get("exam_count"), EXAM_COUNT_RANGE, "시험 문제 수", problems)
-    direction = parse_direction(form.get("exam_direction"))
-    question_format = parse_format(form.get("exam_format"))
-    if direction is None:
-        problems.append("출제 방향을 골라 주세요.")
-    if question_format is None:
-        problems.append("출제 형식을 골라 주세요.")
     if problems:
         return current, problems
-    return Settings(day_size, review_count, exam_count, direction, question_format), []
+    return Settings(day_size, review_count), []
 
 
 def parse_direction(raw: str | None) -> Direction | None:
@@ -95,7 +88,9 @@ def parse_direction(raw: str | None) -> Direction | None:
 
 
 def parse_format(raw: str | None) -> QuestionFormat | None:
+    """사용자가 고른 형식. 기록용 값인 섞기(MIX)는 고를 수 없다 (ADR-36)."""
     try:
-        return QuestionFormat(raw)
+        question_format = QuestionFormat(raw)
     except ValueError:
         return None
+    return question_format if question_format in SELECTABLE_FORMATS else None

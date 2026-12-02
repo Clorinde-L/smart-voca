@@ -13,6 +13,8 @@ import pytest
 from conftest import DEFAULT_CSV, DEFAULT_DAY_COUNT, DEFAULT_WORD_COUNT, right_answers
 
 from smartvoca.core.models import (
+    RANDOM_EXAM_SIZE,
+    SELECTABLE_FORMATS,
     DayStatus,
     Direction,
     ExamKind,
@@ -93,8 +95,25 @@ def test_하루_학습량을_바꾸면_일차를_다시_나누고_외운_단어�
     assert summary.memorized_words == 20
 
 
+def test_최근_학습_일차는_마지막으로_학습한_일차를_따른다(session, clock):
+    """메인의 '최근 학습 일차' (ADR-36). 앞 일차가 남아 있어도 하던 일차를 보여 준다."""
+    assert session.summary().recent_day == 1          # 처음이면 1일차
+    memorize(session, 5)
+    assert session.summary().recent_day == 5
+    clock.advance(minutes=1)
+    memorize(session, 2)
+    assert session.summary().recent_day == 2
+    clock.advance(minutes=1)
+    take_day_exam(session, 2)                          # 2일차를 끝내면 그 뒤 일차
+    assert session.summary().recent_day == 3
+    assert session.summary().current_day == 1          # 안 끝낸 가장 앞 일차는 그대로
+    session.save_settings(Settings(day_size=10))       # 일차를 다시 나눠도 마지막 단어가 든 일차를 따른다
+    # 예전 2일차(단어 21~40)는 이제 3·4일차이고 둘 다 완료했으므로 그 뒤의 5일차
+    assert session.summary().recent_day == 5
+
+
 # ── 시험 (VOCA-FR-021 ~ 026) ────────────────────────────────
-@pytest.mark.parametrize("fmt", list(QuestionFormat))
+@pytest.mark.parametrize("fmt", SELECTABLE_FORMATS)
 def test_시험_문항마다_형식_방향_정오_시각이_DB_에_남는다(session, fmt):
     memorize(session, 1)
     outcome = take_day_exam(session, 1, wrong={"executive"}, fmt=fmt, direction=Direction.MIX)
@@ -109,16 +128,20 @@ def test_시험_문항마다_형식_방향_정오_시각이_DB_에_남는다(ses
     assert session.day(1)[0] is DayStatus.DONE
 
 
-def test_실력_시험은_문제_수만큼_외운_단어에서_낸다(session):
-    exam = session.build_exam(ExamKind.RANDOM, EN_KO, CHOICE, count=7)  # 외운 단어가 없으면 전체에서
-    assert len(exam.questions) == 7
+def test_실력_시험은_25문제를_모든_유형_형식으로_외운_단어에서_낸다(session):
+    exam = session.build_exam(ExamKind.RANDOM)  # 외운 단어가 없으면 전체에서
+    assert len(exam.questions) == RANDOM_EXAM_SIZE
+    assert {q.direction for q in exam.questions} == {Direction.EN_KO, Direction.KO_EN, Direction.SENTENCE}
+    assert {q.format for q in exam.questions} == set(SELECTABLE_FORMATS)
     memorize(session, 3)
     day3 = {w.id for w in session.day(3)[1]}
-    exam = session.build_exam(ExamKind.RANDOM, EN_KO, CHOICE, count=30)
+    exam = session.build_exam(ExamKind.RANDOM)
     assert len(exam.questions) == 20  # 외운 단어가 20개뿐
     assert {q.target.id for q in exam.questions} == day3
-    outcome = session.submit_exam(ExamKind.RANDOM, exam, right_answers(exam), EN_KO, CHOICE)
+    outcome = session.submit_exam(ExamKind.RANDOM, exam, right_answers(exam), Direction.MIX, QuestionFormat.MIX)
     assert outcome.result.correct_count == 20
+    [exam_row] = rows(session, "SELECT direction, format FROM exam_session")
+    assert tuple(exam_row) == ("mix", "mix")
     assert session.day(3)[0] is DayStatus.MEMORIZED  # 실력 시험은 일차를 완료하지 않는다
 
 

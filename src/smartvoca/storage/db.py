@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS setting (
     user_id         INTEGER PRIMARY KEY REFERENCES app_user(id) ON DELETE CASCADE,
     day_size        INTEGER NOT NULL,
     review_count    INTEGER NOT NULL,
-    exam_count      INTEGER NOT NULL,
+    exam_count      INTEGER NOT NULL,   -- exam_ 세 열은 2026-12-02 부터 쓰지 않음 (ADR-36)
     exam_direction  TEXT    NOT NULL,
     exam_format     TEXT    NOT NULL,
     updated_at      TEXT    NOT NULL
@@ -156,15 +156,8 @@ def init_db(db_path: Path, default_csv_path: Path | None, now: str) -> int:
         conn.execute(
             "INSERT OR IGNORE INTO setting (user_id, day_size, review_count, exam_count, exam_direction, exam_format, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                DEFAULT_USER_ID,
-                defaults.day_size,
-                defaults.review_count,
-                defaults.exam_count,
-                defaults.exam_direction.value,
-                defaults.exam_format.value,
-                now,
-            ),
+            # 시험 세 열은 2026-12-02 부터 쓰지 않는다. NOT NULL 이라 예전 기본값을 채운다 (ADR-36)
+            (DEFAULT_USER_ID, defaults.day_size, defaults.review_count, 20, "en_ko", "choice", now),
         )
         if conn.execute("SELECT 1 FROM app_user WHERE name = ?", (TEST_USER_NAME,)).fetchone() is None:
             conn.execute(

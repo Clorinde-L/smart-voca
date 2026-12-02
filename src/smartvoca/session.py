@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # 2026-11-11 - smart-voca - 화면이 쓰는 유일한 창구: 로직 호출 순서와 저장 시점을 한곳에서 관리
 # 파일 위치: src/smartvoca/session.py
+# 2026-12-02 실력 시험 고정 구성, 최근 학습 일차 (ADR-36)
 """응용 계층 (시스템 구조 §4.2, ADR-05).
 
 "채점 → 이력 저장 → 오답 목록 반영" 같은 순서를 화면마다 쓰면 빠뜨리기 쉽다.
@@ -29,6 +30,7 @@ from .core import progress as progress_logic
 from .core import review, schedule
 from .core.models import (
     DEFAULT_USER_ID,
+    RANDOM_EXAM_SIZE,
     Answer,
     DayRange,
     DayStatus,
@@ -86,6 +88,7 @@ class _Progress:
     days: list[DayRange]
     statuses: list[DayStatus]
     studied_ids: set[int]
+    last_day: int | None = None   # 마지막으로 학습·일차 시험한 단어가 지금 속한 일차
 
 
 class AppSession:
@@ -139,7 +142,12 @@ class AppSession:
         studied = repository.studied_word_ids(conn, self._user_id)
         tested = repository.day_tested_word_ids(conn, self._user_id)
         statuses = schedule.all_day_statuses(words, days, studied, tested)
-        return _Progress(words, settings, days, statuses, studied)
+        last_word_id = repository.last_day_word_id(conn, self._user_id)
+        index_of = {word.id: word.index for word in words}
+        last_day = (
+            schedule.day_of(index_of[last_word_id], settings.day_size) if last_word_id in index_of else None
+        )
+        return _Progress(words, settings, days, statuses, studied, last_day)
 
     # ── 계정 (VOCA-FR-041, 042) ─────────────────────────────
     # 아래 셋은 "어느 사용자의 세션인지"와 상관없이 계정 전체를 다룬다
@@ -209,6 +217,7 @@ class AppSession:
         known_ids = {word.id for word in p.words}
         return ProgressSummary(
             current_day=schedule.current_day(p.statuses),
+            recent_day=schedule.recent_day(p.statuses, p.last_day),
             total_days=len(p.days),
             done_days=sum(status is DayStatus.DONE for status in p.statuses),
             memorized_days=sum(status is DayStatus.MEMORIZED for status in p.statuses),
@@ -265,13 +274,13 @@ class AppSession:
     def build_exam(
         self,
         kind: ExamKind,
-        direction: Direction,
-        question_format: QuestionFormat,
+        direction: Direction = Direction.EN_KO,
+        question_format: QuestionFormat = QuestionFormat.CHOICE,
         day_no: int | None = None,
-        count: int | None = None,
     ) -> Exam:
-        """시험지를 만든다. 일차 시험은 그 일차 단어 전부, 오답 시험은 오답 목록 전부,
-        실력 시험은 외운 단어(없으면 전체)에서 count 개를 가중 무작위로 고른다."""
+        """시험지를 만든다. 일차 시험은 그 일차 단어 전부, 오답 시험은 오답 목록 전부를
+        고른 유형·형식으로 낸다. 실력 시험은 외운 단어(없으면 전체)에서 25개를 가중 무작위로 고르고,
+        유형·형식은 정해진 구성대로 섞는다 (direction·question_format 은 쓰지 않는다, ADR-36)."""
         with self._tx() as conn:
             p = self._read_progress(conn)
             if kind is ExamKind.DAY:
@@ -290,7 +299,8 @@ class AppSession:
                 if not pool:
                     raise ValueError("단어장에 단어가 없습니다")
                 stats = repository.word_stats(conn, self._user_id, self._now())
-                targets = exam_logic.pick_weighted(pool, stats, count or p.settings.exam_count, self._rng)
+                targets = exam_logic.pick_weighted(pool, stats, RANDOM_EXAM_SIZE, self._rng)
+                return exam_logic.build_mixed_exam(targets, p.words, self._rng)
         return exam_logic.build_exam(targets, p.words, self._rng, direction, question_format)
 
     def submit_exam(

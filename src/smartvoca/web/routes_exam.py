@@ -2,16 +2,18 @@
 # -*- coding: utf-8 -*-
 # 2026-11-25 - smart-voca - 시험 화면 라우트: 시험 설정(S-09), 응시(S-03), 결과(S-04) (VOCA-FR-021~026)
 # 파일 위치: src/smartvoca/web/routes_exam.py
-"""시험은 세 종류다: 일차 시험, 오답 시험, 실력 시험(문제 수를 정하고 가중 무작위 출제).
+# 2026-12-02 실력 시험은 고르지 않고 정해진 구성 25문제 (ADR-36)
+"""시험은 세 종류다: 일차 시험, 오답 시험, 실력 시험(가중 무작위 출제).
 
-어느 시험이든 먼저 시험 설정 화면에서 방향·형식(실력 시험은 문제 수도)을 고른다.
-기본값은 설정 화면에서 저장한 값이다 (VOCA-FR-061).
+일차·오답 시험은 시험 설정 화면에서 유형·형식을 고른다(처음 골라 둔 값은 영→한 · 4지선다).
+실력 시험은 실제 시험지처럼 고르지 않는다. 25문제를 모든 유형·형식에 정해진 구성대로 나눠 낸다 (ADR-36).
 """
 from __future__ import annotations
 
 from flask import abort, flash, redirect, render_template, request, url_for
 
-from ..core.models import EXAM_COUNT_RANGE, DayStatus, ExamKind, QuestionFormat
+from ..core import exam as exam_logic
+from ..core.models import RANDOM_EXAM_SIZE, SELECTABLE_FORMATS, DayStatus, Direction, ExamKind, QuestionFormat
 from ..core.validation import parse_direction, parse_format
 from .common import app_session, bp, save_error, web_state
 from .state import ExamRun, ResultView, cheer, score_tone
@@ -58,7 +60,6 @@ def exam_setup():
     session = app_session()
     kind = _parse_kind(request.args.get("kind"))
     day_no = _parse_day(request.args.get("day"))
-    settings = session.settings()
     summary = session.summary()
     target_count = None      # 일차·오답 시험은 문제 수가 정해져 있다
     problem = None           # 시작할 수 없는 이유
@@ -81,11 +82,12 @@ def exam_setup():
         kind=kind,
         day_no=day_no,
         title=_title(kind, day_no),
-        settings=settings,
         target_count=target_count,
         pool_size=summary.memorized_words or summary.total_words,
         uses_memorized=summary.memorized_words > 0,
-        count_range=EXAM_COUNT_RANGE,
+        random_size=RANDOM_EXAM_SIZE,
+        plan=exam_logic.RANDOM_EXAM_PLAN,
+        formats=SELECTABLE_FORMATS,
         problem=problem,
         back_url=_return_url(kind, day_no),
     )
@@ -96,24 +98,17 @@ def exam_start():
     session, state = app_session(), web_state()
     kind = _parse_kind(request.form.get("kind"))
     day_no = _parse_day(request.form.get("day"))
-    direction = parse_direction(request.form.get("direction"))
-    question_format = parse_format(request.form.get("format"))
     setup_url = url_for("main.exam_setup", kind=kind.value, day=day_no)
-    if direction is None or question_format is None:
-        flash("출제 방향과 형식을 골라 주세요.", "error")
-        return redirect(setup_url)
-    count = None
-    if kind is ExamKind.RANDOM:
-        low, high = EXAM_COUNT_RANGE
-        try:
-            count = int(request.form.get("count", ""))
-        except ValueError:
-            count = 0
-        if not low <= count <= high:
-            flash(f"문제 수는 {low}~{high} 사이로 입력해 주세요.", "error")
+    if kind is ExamKind.RANDOM:  # 유형·형식을 섞어 낸다. 폼에 무엇이 와도 받지 않는다
+        direction, question_format = Direction.MIX, QuestionFormat.MIX
+    else:
+        direction = parse_direction(request.form.get("direction"))
+        question_format = parse_format(request.form.get("format"))
+        if direction is None or question_format is None:
+            flash("출제 방향과 형식을 골라 주세요.", "error")
             return redirect(setup_url)
     try:
-        exam = session.build_exam(kind, direction, question_format, day_no=day_no, count=count)
+        exam = session.build_exam(kind, direction, question_format, day_no=day_no)
     except ValueError as error:
         flash(f"{error}.", "error")
         return redirect(setup_url)
@@ -201,15 +196,15 @@ def exam_submit():
     if run.kind is ExamKind.DAY:
         if was_done:
             status = f"{run.day_no}일차 재시험"
-        elif summary.current_day is None:
+        elif summary.recent_day is None:
             status = "모든 일차를 완료했습니다"
         else:
-            status = f"{run.day_no}일차 완료 · 다음 추천은 {summary.current_day}일차입니다"
+            status = f"{run.day_no}일차 완료 · 다음 추천은 {summary.recent_day}일차입니다"
     elif run.kind is ExamKind.WRONG:
         status = f"오답 목록에서 빠진 단어 {len(outcome.graduated)}개 · 남은 오답 {summary.wrong_list_size}개"
         wrong_note = "연속 정답이 0 으로 돌아갑니다"
     else:
-        status = f"{run.direction.label} · {run.question_format.label} · {outcome.result.total}문제"
+        status = f"모든 유형 · {outcome.result.total}문제"
     state.result = ResultView(
         title=f"{run.title} 결과",
         status=status,
@@ -219,7 +214,7 @@ def exam_submit():
         direction=run.direction,
         question_format=run.question_format,
         graduated=outcome.graduated,
-        next_day=summary.current_day,
+        next_day=summary.recent_day,
         day_no=run.day_no,
     )
     return redirect(url_for("main.result"))

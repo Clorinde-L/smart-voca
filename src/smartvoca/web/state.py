@@ -173,7 +173,7 @@ class ResultView:
     direction: Direction
     question_format: QuestionFormat
     graduated: tuple[str, ...] = ()       # 오답 시험에서 이번에 목록에서 빠진 단어
-    next_day: int | None = None           # 일차 시험 뒤 추천하는 일차 (안 끝낸 가장 앞 일차)
+    next_day: int | None = None           # 일차 시험 뒤 추천하는 일차 (최근 학습 일차, ADR-36)
     day_no: int | None = None             # 일차 시험이면 그 일차
 
     @property

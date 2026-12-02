@@ -13,7 +13,9 @@
 {% block header %}{{ page_header(view.title) }}{% endblock %}
 
 {% block content %}
-  <p class="muted center" data-testid="exam-info">{{ view.question_format.label }} · {{ view.direction.label }}</p>
+  <p class="muted center" data-testid="exam-info">
+    {%- if view.kind == ExamKind.RANDOM %}모든 유형 · 모든 형식{% else %}{{ view.question_format.label }} · {{ view.direction.label }}{% endif -%}
+  </p>
   <section class="panel result-summary">
     {#- 점수 고리: 둘레 길이만큼 선을 긋고, 맞힌 비율만큼만 보이게 한다. 숫자를 항상 함께 적는다 -#}
     {% set circumference = 2 * 3.14159265 * 66 %}
@@ -73,7 +75,7 @@
     <p class="empty" data-testid="perfect">틀린 문제가 없습니다</p>
   {% endif %}
 
-  {#- 다음 추천은 안 끝낸 가장 앞 일차 (ADR-21). 방금 본 일차와 같으면 보이지 않는다 -#}
+  {#- 다음 추천은 메인의 최근 학습 일차와 같다 (ADR-36). 방금 본 일차와 같으면 보이지 않는다 -#}
   {% set is_wrong_exam = view.kind == ExamKind.WRONG %}
   {% set show_next = view.kind == ExamKind.DAY and view.next_day and view.next_day != view.day_no %}
   <div class="row row-end wrap">

@@ -136,22 +136,15 @@ def delete_all_words_and_history(conn: sqlite3.Connection) -> None:
 
 # ── 설정 (VOCA-FR-061, 062) ─────────────────────────────────
 def get_settings(conn: sqlite3.Connection, user_id: int) -> Settings:
-    row = conn.execute(
-        "SELECT day_size, review_count, exam_count, exam_direction, exam_format FROM setting WHERE user_id = ?",
-        (user_id,),
-    ).fetchone()
+    row = conn.execute("SELECT day_size, review_count FROM setting WHERE user_id = ?", (user_id,)).fetchone()
     if row is None:
         return Settings()
-    try:
-        return Settings(
-            day_size=row["day_size"],
-            review_count=row["review_count"],
-            exam_count=row["exam_count"],
-            exam_direction=Direction(row["exam_direction"]),
-            exam_format=QuestionFormat(row["exam_format"]),
-        )
-    except ValueError:  # 누가 DB 를 손으로 고쳐 모르는 값이 들어 있으면 기본값으로
-        return Settings()
+    return Settings(day_size=row["day_size"], review_count=row["review_count"])
+
+
+# setting 표의 exam_count·exam_direction·exam_format 열은 2026-12-02 부터 쓰지 않는다 (ADR-36).
+# 예전 DB 에 NOT NULL 로 남아 있으므로 새 줄에는 예전 기본값을 채운다
+_UNUSED_EXAM_DEFAULTS = (20, Direction.EN_KO.value, QuestionFormat.CHOICE.value)
 
 
 def save_settings(conn: sqlite3.Connection, user_id: int, settings: Settings, now: str) -> None:
@@ -159,17 +152,8 @@ def save_settings(conn: sqlite3.Connection, user_id: int, settings: Settings, no
         "INSERT INTO setting (user_id, day_size, review_count, exam_count, exam_direction, exam_format, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT (user_id) DO UPDATE SET day_size = excluded.day_size, review_count = excluded.review_count, "
-        "exam_count = excluded.exam_count, exam_direction = excluded.exam_direction, "
-        "exam_format = excluded.exam_format, updated_at = excluded.updated_at",
-        (
-            user_id,
-            settings.day_size,
-            settings.review_count,
-            settings.exam_count,
-            settings.exam_direction.value,
-            settings.exam_format.value,
-            now,
-        ),
+        "updated_at = excluded.updated_at",
+        (user_id, settings.day_size, settings.review_count, *_UNUSED_EXAM_DEFAULTS, now),
     )
 
 
@@ -194,6 +178,25 @@ def studied_word_ids(conn: sqlite3.Connection, user_id: int) -> set[int]:
         "SELECT DISTINCT word_id FROM study_log WHERE user_id = ? AND word_id IS NOT NULL", (user_id,)
     ).fetchall()
     return {row[0] for row in rows}
+
+
+def last_day_word_id(conn: sqlite3.Connection, user_id: int) -> int | None:
+    """일차 학습 카드(그 일차 단어)나 일차 시험에 마지막으로 나온 단어 번호 (ADR-36).
+
+    일차 번호가 아니라 단어를 돌려주는 이유: 하루 학습량을 바꾸면 일차를 다시 나누므로(ADR-26)
+    기록에 적힌 예전 일차 번호는 지금 일차와 다를 수 있다. 시각이 같으면 시험을 나중 일로 본다.
+    """
+    row = conn.execute(
+        "SELECT word_id FROM ("
+        " SELECT word_id, studied_at AS at, 0 AS source, id FROM study_log"
+        " WHERE user_id = ? AND day_no IS NOT NULL AND kind = 'new' AND word_id IS NOT NULL"
+        " UNION ALL"
+        " SELECT i.word_id, i.answered_at, 1, i.id FROM exam_item i JOIN exam_session s ON s.id = i.session_id"
+        " WHERE i.user_id = ? AND s.kind = 'day' AND i.word_id IS NOT NULL"
+        ") ORDER BY at DESC, source DESC, id DESC LIMIT 1",
+        (user_id, user_id),
+    ).fetchone()
+    return row[0] if row else None
 
 
 # ── 시험 이력 (VOCA-FR-026) ─────────────────────────────────

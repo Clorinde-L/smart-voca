@@ -1,5 +1,6 @@
-{#- 2026-11-25 - smart-voca - S-09 시험 설정: 방향·형식·문제 수를 고르고 시작 (VOCA-FR-021, 023, 024)
-    파일 위치: src/smartvoca/web/templates/exam_setup.html -#}
+{#- 2026-11-25 - smart-voca - S-09 시험 설정: 일차·오답 시험은 유형·형식을 고르고, 실력 시험은 구성을 보여 주고 시작 (VOCA-FR-021, 023, 024)
+    파일 위치: src/smartvoca/web/templates/exam_setup.html
+    2026-12-02 실력 시험은 고르지 않고 정해진 구성 25문제 (ADR-36) -#}
 {% extends "base.html" %}
 {% from "macros.html" import page_header, page_heading, key_hints, choice_group %}
 
@@ -17,7 +18,8 @@
   <section class="panel">
     {% if kind == ExamKind.RANDOM %}
       <p data-testid="setup-intro">
-        {{ "외운 단어" if uses_memorized else "전체 단어" }} {{ "{:,}".format(pool_size) }}개 중에서 고릅니다.
+        {{ "외운 단어" if uses_memorized else "전체 단어" }} {{ "{:,}".format(pool_size) }}개 중에서
+        <strong>{{ [random_size, pool_size] | min }}문제</strong>를 냅니다.
         시험 본 적 없는 단어, 오래전에 본 단어, 자주 틀린 단어가 더 자주 나옵니다.
       </p>
     {% elif target_count %}
@@ -33,20 +35,32 @@
       <input type="hidden" name="kind" value="{{ kind.value }}">
       {% if day_no %}<input type="hidden" name="day" value="{{ day_no }}">{% endif %}
 
-      {{ choice_group("문제 유형", "direction", Direction, settings.exam_direction) }}
-      {{ choice_group("출제 형식", "format", QuestionFormat, settings.exam_format) }}
-
       {% if kind == ExamKind.RANDOM %}
-        <label class="field">
-          <span class="field-label">문제 수</span>
-          <input class="input input-number" type="number" name="count" min="{{ count_range[0] }}" max="{{ count_range[1] }}"
-                 value="{{ [settings.exam_count, pool_size] | min }}" required data-testid="count">
-          <span class="muted">{{ count_range[0] }}~{{ count_range[1] }}. 고를 단어보다 많으면 있는 만큼 냅니다.</span>
-        </label>
+        {#- 실제 시험지처럼 유형·형식을 고르지 않는다. 영역 순서대로 나온다 (ADR-36) -#}
+        <h2 class="section-title">시험 구성</h2>
+        <div class="table-wrap">
+          <table class="table" data-testid="exam-plan">
+            <thead><tr><th>영역</th><th>문제 유형</th><th>출제 형식</th><th class="num">문제 수</th></tr></thead>
+            <tbody>
+              {% for direction, question_format, count in plan %}
+                <tr><td>{{ loop.index }}</td><td>{{ direction.label }}</td><td>{{ question_format.label }}</td><td class="num">{{ count }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">단어가 {{ random_size }}개보다 적으면 영역마다 고르게 줄여 냅니다. 예문이 없는 단어가 많으면 문장 빈칸 대신 영→한 4지선다로 냅니다.</p>
+      {% else %}
+        {{ choice_group("문제 유형", "direction", Direction, Direction.EN_KO) }}
+        {{ choice_group("출제 형식", "format", formats, QuestionFormat.CHOICE) }}
       {% endif %}
 
-      <p class="muted">문장 빈칸: 영어 예문의 빈칸에 들어갈 영단어를 맞힙니다. 예문이 없는 단어는 영→한으로 냅니다.<br>
-        단답형: 영→한은 뜻 가운데 하나만 써도 정답입니다(띄어쓰기 무시). 한→영·문장 빈칸은 철자가 같아야 합니다(대소문자 무시, 빈칸은 기본형도 정답).</p>
+      {% if kind == ExamKind.RANDOM %}
+        <p class="muted">문장 빈칸: 영어 예문의 빈칸에 들어갈 영단어를 맞힙니다. OX 는 보여 준 단어가 빈칸에 맞는지 고릅니다.<br>
+          단답형(한→영)은 철자가 같아야 정답입니다(대소문자 무시).</p>
+      {% else %}
+        <p class="muted">문장 빈칸: 영어 예문의 빈칸에 들어갈 영단어를 맞힙니다. 예문이 없는 단어는 영→한으로 냅니다.<br>
+          단답형: 영→한은 뜻 가운데 하나만 써도 정답입니다(띄어쓰기 무시). 한→영·문장 빈칸은 철자가 같아야 합니다(대소문자 무시, 빈칸은 기본형도 정답).</p>
+      {% endif %}
       <div class="row row-end">
         <a class="button" href="{{ back_url }}">취소</a>
         <button class="button button-primary button-wide" data-key="Enter" data-testid="start" autofocus>시험 시작</button>

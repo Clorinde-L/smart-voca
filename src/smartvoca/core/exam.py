@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-
 # 2026-11-11 - smart-voca - 시험지 생성(형식·방향), 가중 출제, 채점 (PR-05, PR-06)
 # 파일 위치: src/smartvoca/core/exam.py
-# 2026-12-02 문장 빈칸 유형 (ADR-35)
+# 2026-12-02 문장 빈칸 유형 (ADR-35), 실력 시험 고정 구성 (ADR-36)
 """시험 로직. 일차 시험·오답 시험·실력 시험이 함께 쓴다.
 
 2026-11-25 형식(4지선다·단답형·OX)과 방향(영→한·한→영·섞기), 가중 출제를 넣었다 (ADR-27,
-VOCA-FR-021~024). 2026-12-02 문장 빈칸 유형을 더했다 (ADR-35). 난수는 인자로 받은 random.Random 으로만 쓴다.
+VOCA-FR-021~024). 2026-12-02 문장 빈칸 유형을 더했다 (ADR-35). 같은 날 실력 시험은 고르지 않고
+모든 유형·형식을 정해진 구성(RANDOM_EXAM_PLAN)대로 섞어 낸다 (ADR-36). 난수는 인자로 받은 random.Random 으로만 쓴다.
 같은 시드와 같은 입력이면 같은 시험지가 나오므로 테스트에서 결과를 재현할 수 있다 (NFR-04).
 """
 from __future__ import annotations
@@ -18,6 +19,7 @@ from collections.abc import Collection, Mapping, Sequence
 
 from .models import (
     CHOICE_COUNT,
+    RANDOM_EXAM_SIZE,
     Answer,
     Direction,
     Exam,
@@ -102,6 +104,38 @@ class _Pools:
         return self.words, same
 
 
+def _make_question(
+    target: Word, direction: Direction, question_format: QuestionFormat, pools: _Pools, rng: random.Random
+) -> Question:
+    """문제 1개. direction 은 이미 정해진 실제 유형(MIX 아님)이다."""
+    if direction is Direction.EN_KO:
+        prompt, answer = target.word, target.meaning
+    elif direction is Direction.SENTENCE:
+        prompt, answer = make_blank(target.example, target.word)
+    else:
+        prompt, answer = target.meaning, target.word
+    pool, same_as_answer = pools.for_question(target, direction, answer)
+
+    if question_format is QuestionFormat.CHOICE:
+        choices = [answer, *_distractors(pool, CHOICE_COUNT - 1, same_as_answer, rng)]
+        rng.shuffle(choices)
+        return Question(
+            target, direction, question_format, prompt, answer,
+            choices=tuple(choices), answer_index=choices.index(answer),
+        )
+    if question_format is QuestionFormat.OX:
+        # 절반은 맞는 짝, 절반은 다른 뜻(단어)을 보여 준다
+        is_match = rng.random() < 0.5
+        shown = answer if is_match else _distractors(pool, 1, same_as_answer, rng)[0]
+        return Question(
+            target, direction, question_format, prompt, answer,
+            choices=OX_CHOICES, answer_index=0 if is_match else 1, shown=shown,
+        )
+    if question_format is QuestionFormat.SHORT:
+        return Question(target, direction, question_format, prompt, answer)
+    raise ValueError(f"문제 하나에 쓸 수 없는 형식입니다: {question_format.label}")
+
+
 def build_exam(
     targets: Sequence[Word],
     wordbook: Sequence[Word],
@@ -109,39 +143,84 @@ def build_exam(
     direction: Direction = Direction.EN_KO,
     question_format: QuestionFormat = QuestionFormat.CHOICE,
 ) -> Exam:
-    """targets 의 단어마다 문제를 하나씩 만든다. 문제 순서는 섞는다 (FR-14, VOCA-FR-023·024)."""
+    """일차·오답 시험. targets 의 단어마다 고른 유형·형식으로 문제를 하나씩 만든다.
+    문제 순서는 섞는다 (FR-14, VOCA-FR-023·024)."""
     if not targets:
         raise ValueError("출제할 단어가 없습니다")
     pools = _Pools(wordbook)
     questions = []
     for target in rng.sample(list(targets), len(targets)):  # 문제 순서 섞기 (원본은 그대로)
         actual = resolve_direction(direction, rng, target)
-        if actual is Direction.EN_KO:
-            prompt, answer = target.word, target.meaning
-        elif actual is Direction.SENTENCE:
-            prompt, answer = make_blank(target.example, target.word)
-        else:
-            prompt, answer = target.meaning, target.word
-        pool, same_as_answer = pools.for_question(target, actual, answer)
+        questions.append(_make_question(target, actual, question_format, pools, rng))
+    return Exam(tuple(questions))
 
-        if question_format is QuestionFormat.CHOICE:
-            choices = [answer, *_distractors(pool, CHOICE_COUNT - 1, same_as_answer, rng)]
-            rng.shuffle(choices)
-            question = Question(
-                target, actual, question_format, prompt, answer,
-                choices=tuple(choices), answer_index=choices.index(answer),
-            )
-        elif question_format is QuestionFormat.OX:
-            # 절반은 맞는 짝, 절반은 다른 뜻(단어)을 보여 준다
-            is_match = rng.random() < 0.5
-            shown = answer if is_match else _distractors(pool, 1, same_as_answer, rng)[0]
-            question = Question(
-                target, actual, question_format, prompt, answer,
-                choices=OX_CHOICES, answer_index=0 if is_match else 1, shown=shown,
-            )
+
+# ── 실력 시험: 정해진 구성 (ADR-36) ─────────────────────────
+# 실제 시험지처럼 유형·형식을 고르지 않고 모두 섞어 낸다. 유형마다 어울리는 형식만 짝짓는다.
+# - 영→한: 4지선다. 뜻은 길고 여러 개라 단답형은 채점이 모호하고, OX 는 반은 찍어도 맞는다
+# - 한→영: 4지선다와 단답형. 철자까지 떠올리는 연습은 한→영 단답형이 가장 알맞다
+# - 문장 빈칸: 4지선다(토익 Part 5 꼴)와 OX(이 단어가 빈칸에 맞는가)
+# 순서대로 영역을 나눠 낸다. 같은 영역 안의 단어 순서는 무작위다. 수를 모두 더하면 RANDOM_EXAM_SIZE 다.
+RANDOM_EXAM_PLAN: tuple[tuple[Direction, QuestionFormat, int], ...] = (
+    (Direction.EN_KO, QuestionFormat.CHOICE, 8),
+    (Direction.KO_EN, QuestionFormat.CHOICE, 4),
+    (Direction.KO_EN, QuestionFormat.SHORT, 4),
+    (Direction.SENTENCE, QuestionFormat.CHOICE, 6),
+    (Direction.SENTENCE, QuestionFormat.OX, 3),
+)
+
+
+def plan_slots(count: int) -> list[tuple[Direction, QuestionFormat]]:
+    """문제 수가 count 일 때 문제마다의 (유형, 형식). 영역 순서대로 돌려준다.
+
+    영역을 돌아가며 한 칸씩 채운다. 그래서 단어가 모자라 25문제보다 적게 내도
+    한 영역만 나오지 않고, 25문제면 RANDOM_EXAM_PLAN 의 수와 꼭 같다.
+    """
+    remaining = [plan_count for _, _, plan_count in RANDOM_EXAM_PLAN]
+    taken = [0] * len(RANDOM_EXAM_PLAN)
+    for _ in range(min(count, RANDOM_EXAM_SIZE)):
+        # 계획 대비 가장 덜 채운 영역부터 (같으면 앞 영역)
+        section = min(
+            (i for i, left in enumerate(remaining) if left),
+            key=lambda i: taken[i] / RANDOM_EXAM_PLAN[i][2],
+        )
+        taken[section] += 1
+        remaining[section] -= 1
+    return [
+        (direction, question_format)
+        for (direction, question_format, _), times in zip(RANDOM_EXAM_PLAN, taken)
+        for _ in range(times)
+    ]
+
+
+def build_mixed_exam(targets: Sequence[Word], wordbook: Sequence[Word], rng: random.Random) -> Exam:
+    """실력 시험. targets(가중 출제로 고른 단어)에 RANDOM_EXAM_PLAN 의 유형·형식을 나눠 준다.
+
+    문장 빈칸 자리는 예문에서 빈칸을 만들 수 있는 단어에게 먼저 준다.
+    그런 단어가 모자라면 남는 문장 빈칸 자리는 영→한 4지선다로 바꾼다.
+    """
+    if not targets:
+        raise ValueError("출제할 단어가 없습니다")
+    pools = _Pools(wordbook)
+    slots = plan_slots(len(targets))
+    words = rng.sample(list(targets), len(targets))
+    with_sentence = [word for word in words if make_blank(word.example, word.word) is not None]
+    sentence_slots = sum(direction is Direction.SENTENCE for direction, _ in slots)
+    sentence_words = with_sentence[:sentence_slots]
+    picked = {id(word) for word in sentence_words}
+    other_words = iter([word for word in words if id(word) not in picked])
+    sentence_iter = iter(sentence_words)
+
+    questions = []
+    for direction, question_format in slots:
+        if direction is Direction.SENTENCE:
+            target = next(sentence_iter, None)
+            if target is None:  # 예문이 있는 단어가 모자라다
+                questions.append(_make_question(next(other_words), Direction.EN_KO, QuestionFormat.CHOICE, pools, rng))
+                continue
         else:
-            question = Question(target, actual, question_format, prompt, answer)
-        questions.append(question)
+            target = next(other_words)
+        questions.append(_make_question(target, direction, question_format, pools, rng))
     return Exam(tuple(questions))
 
 

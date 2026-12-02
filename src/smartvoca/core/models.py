@@ -3,6 +3,7 @@
 # 2026-11-11 - smart-voca - 모든 계층이 함께 쓰는 자료형, 열거형, 상수
 # 파일 위치: src/smartvoca/core/models.py
 # 2026-12-02 예문 빈칸 문제(ADR-35): Word·WordEntry 의 예문, 방향 SENTENCE
+# 2026-12-02 실력 시험 고정 구성(ADR-36): 설정의 시험 기본값을 없애고 형식 MIX, 최근 학습 일차
 """자료형 정의 (프로세스 설계서 §1.3, 데이터 설계서 §3).
 
 2026-11-25 SQLite 전환(ADR-25)으로 파일 기록용 자료형(Progress, DayRecord …)을 없애고
@@ -97,30 +98,43 @@ class Direction(Enum):
 
 
 class QuestionFormat(Enum):
-    """출제 형식 (VOCA-FR-024)."""
+    """출제 형식 (VOCA-FR-024).
+
+    MIX(2026-12-02, ADR-36): 실력 시험처럼 문제마다 형식이 다른 시험의 기록용 값이다.
+    사용자가 고르는 값이 아니므로 SELECTABLE_FORMATS 에 넣지 않는다.
+    """
 
     CHOICE = "choice"
     SHORT = "short"
     OX = "ox"
+    MIX = "mix"
 
     @property
     def label(self) -> str:
-        return {"choice": "4지선다", "short": "단답형", "ox": "OX"}[self.value]
+        return {"choice": "4지선다", "short": "단답형", "ox": "OX", "mix": "섞기"}[self.value]
+
+
+# 일차·오답 시험에서 고를 수 있는 형식
+SELECTABLE_FORMATS = (QuestionFormat.CHOICE, QuestionFormat.SHORT, QuestionFormat.OX)
 
 
 @dataclass(frozen=True)
 class Settings:
+    """사용자 설정 (VOCA-FR-061).
+
+    2026-12-02 시험 기본값(문제 수·유형·형식)을 뺐다. 실력 시험은 구성이 정해져 있고(ADR-36),
+    일차·오답 시험은 시험을 시작할 때 고른다.
+    """
+
     day_size: int = 20                       # 하루 학습량 (일차당 단어 수)
     review_count: int = 4                    # 일차 학습에 섞을 복습 카드 수 (VOCA-FR-013)
-    exam_count: int = 20                     # 실력 시험 문제 수 기본값 (VOCA-FR-021)
-    exam_direction: Direction = Direction.EN_KO
-    exam_format: QuestionFormat = QuestionFormat.CHOICE
 
 
 # 설정값의 허용 범위 (core/validation.py 가 검사한다)
 DAY_SIZE_RANGE = (5, 100)
 REVIEW_COUNT_RANGE = (0, 20)
-EXAM_COUNT_RANGE = (1, 100)
+
+RANDOM_EXAM_SIZE = 25   # 실력 시험 문제 수. 고를 단어가 이보다 적으면 있는 만큼 낸다 (ADR-36)
 
 
 # ── 암기 ───────────────────────────────────────────────────
@@ -278,13 +292,14 @@ class ImportReport:
 # ── 진도·통계 (VOCA-FR-031~033) ─────────────────────────────
 @dataclass(frozen=True)
 class ProgressSummary:
-    current_day: int | None    # 모든 일차를 끝냈으면 None
+    current_day: int | None    # 완료하지 않은 가장 앞 일차. 모든 일차를 끝냈으면 None
     total_days: int
     done_days: int
     memorized_days: int        # 암기만 하고 시험이 남은 일차
     wrong_list_size: int
     memorized_words: int       # 암기 이력이 있는 단어 수
     total_words: int
+    recent_day: int | None = None   # 메인의 '최근 학습 일차' (ADR-36). 모든 일차를 끝냈으면 None
 
 
 @dataclass(frozen=True)

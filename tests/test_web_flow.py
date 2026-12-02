@@ -150,12 +150,10 @@ def answer_all(client, ctx, wrong_positions=frozenset()) -> None:
             client.post("/exam/answer", data={"choice": (choice + 1) % len(question.choices) if wrong else choice})
 
 
-def start_exam(client, kind="day", day=1, direction="en_ko", fmt="choice", count=None):
+def start_exam(client, kind="day", day=1, direction="en_ko", fmt="choice"):
     data = {"kind": kind, "direction": direction, "format": fmt}
     if day is not None:
         data["day"] = day
-    if count is not None:
-        data["count"] = count
     return client.post("/exam/start", data=data)
 
 
@@ -181,6 +179,17 @@ def test_메인_화면이_처음_상태를_보여_준다(client):
     assert home.texts["progress"] == f"0 / {DEFAULT_DAY_COUNT} 일차 완료"
     assert f"{DEFAULT_WORD_COUNT:,}" in home.texts["wordbook-label"]
     assert "0 / 2,109" in home.texts["tile-memorized"]
+    assert "최근 학습 일차" in client.get("/").get_data(as_text=True)
+
+
+def test_메인은_최근_학습_일차를_이어서_한다(client, ctx):
+    client.post("/study/day/3")
+    view_all_cards(client, ctx)
+    home = page(client.get("/"))
+    assert home.texts["today"] == "3일차"
+    assert "3일차 이어서 하기" in home.texts["start"]
+    client.post("/study/today")
+    assert state_of(client, ctx).cards.day_no == 3
 
 
 # ── 하루 학습: 카드 → 시험 설정 → 응시 → 결과 ───────────────
@@ -266,16 +275,31 @@ def test_암기_전에는_일차_시험을_시작할_수_없다(client):
 
 
 # ── 실력 시험 (VOCA-FR-021, 022) ────────────────────────────
-def test_실력_시험은_문제_수를_정해서_본다(client, ctx):
+def test_실력_시험은_고르지_않고_모든_유형_형식으로_25문제(client, ctx):
     setup = page(client.get("/exam/setup"))
-    assert "전체 단어 2,109개" in setup.texts["setup-intro"]
-    response = start_exam(client, kind="random", day=None, count=5, direction="mix")
+    assert "전체 단어 2,109개" in setup.texts["setup-intro"] and "25문제" in setup.texts["setup-intro"]
+    assert len(setup.rows["exam-plan"]) == 5
+    assert "direction-en_ko" not in setup.attrs and "format-choice" not in setup.attrs  # 고르는 칸이 없다
+    # 폼에 유형·형식을 넣어 보내도 받지 않는다
+    response = start_exam(client, kind="random", day=None, direction="ko_en", fmt="ox")
     assert response.headers["Location"] == "/exam"
-    assert state_of(client, ctx).exam.total == 5
+    run = state_of(client, ctx).exam
+    assert run.total == 25
+    assert len({(q.direction, q.format) for q in run.exam.questions}) == 5
     answer_all(client, ctx)
     client.post("/exam/submit")
-    assert page(client.get("/result")).texts["score"] == "5 / 5"
-    assert "/exam/setup" in start_exam(client, kind="random", day=None, count=0).headers["Location"]
+    result = page(client.get("/result"))
+    assert result.texts["score"] == "25 / 25"
+    assert result.texts["exam-info"] == "모든 유형 · 모든 형식"
+    assert result.texts["status"] == "모든 유형 · 25문제"
+
+
+def test_일차_시험은_유형_형식을_고르고_섞기_형식은_받지_않는다(client, ctx):
+    finish_day(client, ctx)
+    setup = page(client.get("/exam/setup?kind=day&day=1"))
+    assert "checked" in setup.attrs["direction-en_ko"] and "checked" in setup.attrs["format-choice"]
+    assert "format-mix" not in setup.attrs
+    assert "/exam/setup" in start_exam(client, day=1, fmt="mix").headers["Location"]
 
 
 # ── 오답 (FR-22 ~ FR-25) ────────────────────────────────────
@@ -306,15 +330,13 @@ def test_통계_화면은_시험_이력으로_그린다(client, ctx):
     assert len(stats.rows["date-table"]) == 1
 
 
-def test_설정을_저장하면_일차와_시험_기본값이_바뀐다(client, ctx):
-    form = {"day_size": "10", "review_count": "0", "exam_count": "15", "exam_direction": "ko_en", "exam_format": "short"}
+def test_설정을_저장하면_일차가_바뀌고_시험_항목은_없다(client, ctx):
+    form = {"day_size": "10", "review_count": "0"}
     client.post("/settings", data=form)
     settings = page(client.get("/settings"))
     assert settings.attrs["day_size"]["value"] == "10"
-    assert "checked" in settings.attrs["exam_format-short"]
+    assert not {"exam_count", "exam_direction-en_ko", "exam_format-choice"} & set(settings.attrs)
     assert ctx.session.summary().total_days == 211
-    setup = page(client.get("/exam/setup"))
-    assert setup.attrs["count"]["value"] == "15" and "checked" in setup.attrs["direction-ko_en"]
     client.post("/settings", data={**form, "day_size": "1"})
     assert ctx.session.settings().day_size == 10  # 범위 밖이면 저장하지 않는다
 

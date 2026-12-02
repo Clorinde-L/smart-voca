@@ -12,7 +12,7 @@ import pytest
 from conftest import write_csv
 
 from smartvoca.core.exam import build_exam, grade_exam, is_short_answer_correct, resolve_direction
-from smartvoca.core.models import Direction, QuestionFormat, Word, WordEntry
+from smartvoca.core.models import SELECTABLE_FORMATS, Direction, QuestionFormat, Word, WordEntry
 from smartvoca.core.sentence import BLANK, find_blank, make_blank
 from smartvoca.core.validation import check_word_input
 from smartvoca.storage import db, repository
@@ -59,7 +59,7 @@ def sentence_words(count: int = 12) -> list[Word]:
     return words
 
 
-@pytest.mark.parametrize("question_format", list(QuestionFormat))
+@pytest.mark.parametrize("question_format", SELECTABLE_FORMATS)
 def test_문장_빈칸은_예문을_빈칸으로_내고_영단어를_답으로_한다(question_format):
     words = sentence_words()
     targets = [w for w in words if w.example]

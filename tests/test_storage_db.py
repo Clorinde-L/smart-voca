@@ -10,7 +10,7 @@ from contextlib import closing
 import pytest
 from conftest import DEFAULT_CSV, DEFAULT_WORD_COUNT, small_csv
 
-from smartvoca.core.models import Direction, QuestionFormat, Settings, StudyCard, WordEntry
+from smartvoca.core.models import Settings, StudyCard, WordEntry
 from smartvoca.storage import db, repository
 
 NOW = "2026-11-25T09:00:00"
@@ -95,6 +95,6 @@ def test_없는_단어의_이력은_번호_없이_남긴다(conn):
 
 
 def test_설정을_저장하고_다시_읽는다(conn):
-    settings = Settings(10, 0, 30, Direction.MIX, QuestionFormat.SHORT)
+    settings = Settings(10, 0)
     repository.save_settings(conn, 1, settings, NOW)
     assert repository.get_settings(conn, 1) == settings

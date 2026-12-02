@@ -18,8 +18,8 @@ def home():
     summary = session.summary()
     days = session.days()
     today = None
-    if summary.current_day is not None:
-        day, status, _ = days[summary.current_day - 1]
+    if summary.recent_day is not None:  # 최근 학습 일차 (ADR-36)
+        day, status, _ = days[summary.recent_day - 1]
         today = {
             "day_no": day.day_no,
             "start": day.start + 1,
@@ -38,7 +38,7 @@ def home():
 # ── S-02 카드 ───────────────────────────────────────────────
 @bp.post("/study/today")
 def study_today():
-    day_no = app_session().summary().current_day
+    day_no = app_session().summary().recent_day
     if day_no is None:
         return redirect(url_for("main.home"))
     return _start_day_cards(day_no)
@@ -181,7 +181,7 @@ def days():
         show = "all"
     wanted = {key: statuses for key, _, statuses in DAY_FILTERS}[show]
     cards, counts = [], {key: 0 for key, _, _ in DAY_FILTERS}
-    current = session.summary().current_day
+    current = session.summary().recent_day  # '오늘' 표시는 메인의 오늘의 학습과 같은 일차 (ADR-36)
     for day, status, words in session.days():
         for key, _, statuses in DAY_FILTERS:
             if statuses is None or status in statuses:
@@ -223,6 +223,6 @@ def day_detail(day_no: int):
         words=words,
         wrong_words={entry.word.id for entry in session.wrong_list()},
         can_exam=status is not DayStatus.AVAILABLE,
-        is_current=day_no == summary.current_day,
+        is_current=day_no == summary.recent_day,
         review_count=session.settings().review_count,
     )
