@@ -426,6 +426,20 @@ def test_프록시_뒤에서_https_출처라도_호스트가_같으면_받는다
     assert client.get("/", headers={"Host": "lab.example"}).status_code == 200
 
 
+def test_프록시가_Host_를_바꿔_넘겨도_같은_사이트_요청은_받는다(client):
+    """학교 서버: 앱이 받는 Host 는 내부 주소(:8080)이고 브라우저 출처는 공개 주소다 (ADR-30 보충)."""
+    inner = {"Host": "app.internal:8080"}
+    public = "https://voca.example"
+    same_site = {**inner, "Origin": public, "Sec-Fetch-Site": "same-origin"}
+    assert client.post("/study/today", headers=same_site).status_code == 302
+    cross_site = {**inner, "Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}
+    assert client.post("/study/today", headers=cross_site).status_code == 403
+    # Sec-Fetch-Site 를 보내지 않는 옛 브라우저: 프록시가 알려 준 X-Forwarded-Host 로 판단한다
+    forwarded = {**inner, "Origin": public, "X-Forwarded-Host": "voca.example"}
+    assert client.post("/study/today", headers=forwarded).status_code == 302
+    assert client.post("/study/today", headers={**inner, "Origin": public}).status_code == 403
+
+
 def test_리다이렉트_주소는_호스트_없이_슬래시로_시작한다(client):
     """학교 서버의 프록시가 앞에 /2026/voca-<학번> 을 붙일 수 있게 한다 (R-04)."""
     for response in (client.post("/study/today"), client.post("/exam/abort"), client.get("/result")):
