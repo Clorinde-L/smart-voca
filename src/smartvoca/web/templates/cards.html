@@ -4,6 +4,9 @@
 {% from "macros.html" import page_header, key_hints, speak_button %}
 
 {% block title %}{{ study.title }} · 스마트 보카{% endblock %}
+{#- 카드 학습은 메뉴 없이 카드에만 집중한다 (ADR-34). 나가기는 '뒤로'(Esc) -#}
+{% block nav %}{% endblock %}
+{% block page_class %}page-focus{% endblock %}
 
 {% block header %}
   {{ page_header(study.title, back_url, deck.position ~ " / " ~ deck.total) }}
@@ -41,7 +44,7 @@
     </form>
   </div>
 
-  <div class="row wrap">
+  <div class="row wrap panel action-bar">
     <p class="muted grow" data-testid="hint">
       {%- if study.mode.value == "day" -%}
         {{ "시험을 볼 수 있습니다" if study.unlocked else "남은 카드를 모두 보면 시험을 볼 수 있습니다" }}

@@ -5,6 +5,10 @@
 
 {% block title %}{{ view.title }} · 스마트 보카{% endblock %}
 
+{#- 결과는 메뉴 없이 보여 주고 아래 버튼으로 다음 할 일을 고른다 (ADR-34) -#}
+{% block nav %}{% endblock %}
+{% block page_class %}page-focus{% endblock %}
+
 {#- 제출은 되돌릴 수 없으므로 '뒤로'가 없다 -#}
 {% block header %}{{ page_header(view.title) }}{% endblock %}
 
@@ -70,14 +74,14 @@
       <a class="button" href="{{ url_for('main.day_detail', day_no=view.day_no) }}" data-testid="back-day">{{ view.day_no }}일차 단어 보기</a>
     {% endif %}
     {% if view.wrong_items %}
-      <a class="button" href="{{ url_for('main.wrong_list') }}">오답 목록 보기</a>
+      <a class="button" href="{{ url_for('main.wrong_list') }}">오답 노트</a>
     {% endif %}
-    <a class="button" href="{{ url_for('main.stats') }}" data-testid="to-stats">통계 보기</a>
+    <a class="button" href="{{ url_for('main.stats') }}" data-testid="to-stats">통계</a>
     {% if view.kind == ExamKind.RANDOM %}
       <a class="button button-primary button-wide" href="{{ url_for('main.exam_setup') }}" data-key="Enter" data-testid="primary">실력 시험 다시</a>
     {% endif %}
     {% if is_wrong_exam %}
-      <a class="button button-primary button-wide" href="{{ url_for('main.wrong_list') }}" data-key="Enter" data-testid="primary">오답 목록으로</a>
+      <a class="button button-primary button-wide" href="{{ url_for('main.wrong_list') }}" data-key="Enter" data-testid="primary">오답 노트로</a>
     {% elif show_next %}
       <form method="post" action="{{ url_for('main.study_day', day_no=view.next_day) }}">
         <button class="button button-primary button-wide" data-key="Enter" data-testid="primary">다음 추천: {{ view.next_day }}일차 학습</button>

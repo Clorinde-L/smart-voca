@@ -75,7 +75,7 @@ def exam_setup():
         if not target_count:
             problem = "오답 목록이 비어 있습니다."
     elif not summary.total_words:
-        problem = "단어장에 단어가 없습니다. 단어 관리에서 단어를 등록해 주세요."
+        problem = "단어장에 단어가 없습니다. 먼저 단어를 등록해 주세요."
     return render_template(
         "exam_setup.html",
         kind=kind,

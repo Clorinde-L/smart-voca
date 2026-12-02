@@ -3,9 +3,9 @@
     2026-11-25 '추가'(중복 건너뜀)와 '바꾸기'(전부 지우고 새로) 중 고르게 바꿈 (ADR-28)
     2026-12-02 단어장은 계정 공용이라 '바꾸기'가 다른 계정의 기록도 지운다는 것을 알림 (ADR-33) -#}
 {% extends "base.html" %}
-{% from "macros.html" import page_header %}
+{% from "macros.html" import page_heading %}
 
-{% block header %}{{ page_header("CSV 가져오기", url_for('main.wordbook'), back_label="← 단어 관리") }}{% endblock %}
+{% block header %}{{ page_heading("CSV 가져오기", back_url=url_for('main.wordbook'), back_label="단어장") }}{% endblock %}
 
 {% block content %}
   {% if issues %}

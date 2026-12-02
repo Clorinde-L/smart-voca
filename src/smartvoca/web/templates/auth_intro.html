@@ -1,0 +1,20 @@
+{#- 2026-12-02 - smart-voca - 로그인·회원 가입 화면 왼쪽의 소개 칸 (ADR-34)
+    파일 위치: src/smartvoca/web/templates/auth_intro.html -#}
+{% from "macros.html" import icon %}
+
+{% macro auth_intro(title, text, show_features=False) %}
+  <section class="auth-intro">
+    <span class="brand"><span class="brand-mark">V</span><span class="brand-text">스마트 보카</span></span>
+    <div class="auth-intro-text">
+      <h2>{{ title }}</h2>
+      <p>{{ text }}</p>
+    </div>
+    {% if show_features %}
+      <ul class="auth-features">
+        <li>{{ icon("check", 18) }}카드로 외우기 · 발음 듣기</li>
+        <li>{{ icon("check", 18) }}4지선다 · 단답형 · OX 시험</li>
+        <li>{{ icon("check", 18) }}오답 노트와 학습 통계</li>
+      </ul>
+    {% endif %}
+  </section>
+{% endmacro %}

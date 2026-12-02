@@ -1,12 +1,34 @@
 {#- 2026-11-25 - smart-voca - 여러 화면이 함께 쓰는 조각: 머리줄, 단축키 안내 줄, 상태 표시, 발음 버튼
-    파일 위치: src/smartvoca/web/templates/macros.html -#}
+    파일 위치: src/smartvoca/web/templates/macros.html
+    2026-12-02 UI 개편(ADR-34): 선 아이콘(icon), 제목줄 설명(sub), 발음 버튼을 이모지 대신 아이콘으로 -#}
 
-{#- 머리줄: 왼쪽 '← 뒤로', 가운데 제목, 오른쪽 알약 모양 정보 -#}
-{% macro page_header(title, back_url=None, info=None, back_key=True, back_label="← 뒤로") %}
+{#- 선 아이콘. 그림 파일 없이 SVG 로 그리고 색은 글자색(currentColor)을 따른다. 장식이므로 읽지 않게 숨긴다 -#}
+{% set ICON_PATHS = {
+  "home": '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+  "calendar": '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
+  "check": '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
+  "alert": '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+  "chart": '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  "book": '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v16H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M4 20.5A1.5 1.5 0 0 0 5.5 22H20"/>',
+  "gear": '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  "speaker": '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  "arrow-right": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  "chevron-left": '<path d="M15 6l-6 6 6 6"/>',
+  "chevron-right": '<path d="M9 6l6 6-6 6"/>',
+  "file": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+  "palette": '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>',
+} %}
+{% macro icon(name, size=20) -%}
+  <svg class="icon" aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+       stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{{ ICON_PATHS[name] | safe }}</svg>
+{%- endmacro %}
+
+{#- 머리줄: 왼쪽 '← 뒤로', 가운데 제목, 오른쪽 알약 모양 정보. 메뉴 없이 한 가지에 집중하는 화면(카드·시험·결과)이 쓴다 -#}
+{% macro page_header(title, back_url=None, info=None, back_key=True, back_label="뒤로") %}
   <header class="page-header">
     <div class="header-side">
       {% if back_url %}
-        <a class="button button-ghost" href="{{ back_url }}" {% if back_key %}data-key="Escape"{% endif %}>{{ back_label }}</a>
+        <a class="button button-ghost" href="{{ back_url }}" {% if back_key %}data-key="Escape"{% endif %}>{{ icon("chevron-left", 18) }}{{ back_label }}</a>
       {% endif %}
     </div>
     <h1 class="page-title">{{ title }}</h1>
@@ -16,11 +38,15 @@
   </header>
 {% endmacro %}
 
-{#- 메뉴로 들어가는 화면의 제목줄 (뒤로 없음: 메뉴 막대로 이동한다) -#}
-{% macro page_heading(title, info=None) %}
+{#- 메뉴로 들어가는 화면의 제목줄. back 을 주면 제목 위에 '‹ 상위 화면' 링크를 둔다 (단어 수정, CSV 가져오기 등) -#}
+{% macro page_heading(title, info=None, sub=None, back_url=None, back_label=None) %}
   <header class="page-heading">
-    <h1>{{ title }}</h1>
-    {% if info %}<span class="pill" data-testid="info">{{ info }}</span>{% endif %}
+    {% if back_url %}<a class="back-link" href="{{ back_url }}" data-key="Escape">{{ icon("chevron-left", 16) }}{{ back_label }}</a>{% endif %}
+    <div class="page-heading-row">
+      <h1>{{ title }}</h1>
+      {% if info %}<span class="pill" data-testid="info">{{ info }}</span>{% endif %}
+    </div>
+    {% if sub %}<p class="muted">{{ sub }}</p>{% endif %}
   </header>
 {% endmacro %}
 
@@ -44,7 +70,9 @@
 {#- 발음 버튼 (ADR-24). key 를 주면 그 키로도 누를 수 있다 -#}
 {% macro speak_button(word, large=False, key=None) -%}
   <button type="button" class="speak{% if large %} speak-large{% endif %}" data-speak="{{ word }}"
-          {% if key %}data-key="{{ key }}"{% endif %} aria-label="{{ word }} 발음 듣기" title="발음 듣기{% if key %} ({{ key | upper }}){% endif %}">🔊</button>
+          {% if key %}data-key="{{ key }}"{% endif %} aria-label="{{ word }} 발음 듣기" title="발음 듣기{% if key %} ({{ key | upper }}){% endif %}">
+    {{- icon("speaker", 22 if large else 16) -}}
+  </button>
 {%- endmacro %}
 
 {#- 라디오 단추 묶음. options 는 label 속성이 있는 열거형(Direction, QuestionFormat) -#}

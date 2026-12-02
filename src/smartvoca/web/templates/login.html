@@ -1,27 +1,31 @@
 {#- 2026-12-02 - smart-voca - S-12 로그인 (VOCA-FR-041, ADR-33)
-    파일 위치: src/smartvoca/web/templates/login.html -#}
+    파일 위치: src/smartvoca/web/templates/login.html
+    2026-12-02 UI 개편(ADR-34): 왼쪽 소개 + 오른쪽 입력 창 두 칸 -#}
 {% extends "base.html" %}
+{% from "auth_intro.html" import auth_intro %}
 
 {% block title %}로그인 · 스마트 보카{% endblock %}
-{% block page_class %}page-narrow{% endblock %}
-
-{% block header %}
-  <header class="page-heading"><h1>로그인</h1></header>
-{% endblock %}
+{% block page_class %}page-auth{% endblock %}
 
 {% block content %}
-  <form method="post" action="{{ url_for('main.login_submit') }}" class="panel form-stack" data-testid="login-form">
-    <label class="field">
-      <span class="field-label">아이디</span>
-      <input class="input" type="text" name="name" value="{{ name }}" autocomplete="username"
-             autocapitalize="none" spellcheck="false" required {% if not name %}autofocus{% endif %} data-testid="name">
-    </label>
-    <label class="field">
-      <span class="field-label">비밀번호</span>
-      <input class="input" type="password" name="password" autocomplete="current-password" required
-             {% if name %}autofocus{% endif %} data-testid="password">
-    </label>
-    <button class="button button-primary button-wide" data-testid="login">로그인</button>
-    <p class="muted center">계정이 없나요? <a href="{{ url_for('main.signup') }}" data-testid="to-signup">회원 가입</a></p>
-  </form>
+  <div class="auth-card">
+    {{ auth_intro("하루 한 일차씩,<br>토익 단어를 끝까지." | safe, "일차별로 외우고, 시험으로 확인하고,<br>틀린 단어는 오답 노트에서 다시." | safe, True) }}
+    <section class="auth-form">
+      <h1>로그인</h1>
+      <form method="post" action="{{ url_for('main.login_submit') }}" class="form-stack" data-testid="login-form">
+        <label class="field">
+          <span class="field-label">아이디</span>
+          <input class="input" type="text" name="name" value="{{ name }}" autocomplete="username"
+                 autocapitalize="none" spellcheck="false" required {% if not name %}autofocus{% endif %} data-testid="name">
+        </label>
+        <label class="field">
+          <span class="field-label">비밀번호</span>
+          <input class="input" type="password" name="password" autocomplete="current-password" required
+                 {% if name %}autofocus{% endif %} data-testid="password">
+        </label>
+        <button class="button button-primary button-large" data-testid="login">로그인</button>
+      </form>
+      <p class="muted center">계정이 없나요? <a href="{{ url_for('main.signup') }}" data-testid="to-signup">회원 가입</a></p>
+    </section>
+  </div>
 {% endblock %}

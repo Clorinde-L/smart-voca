@@ -31,7 +31,6 @@ def home():
         "home.html",
         summary=summary,
         today=today,
-        day_map=[(day.day_no, status) for day, status, _ in days],  # '일차 한눈에': 전체 일차를 작은 칸으로
         settings=session.settings(),
     )
 
@@ -171,7 +170,11 @@ DAY_FILTERS = (
 
 @bp.get("/days")
 def days():
-    """전체 일차를 격자로 보여 준다. 골라서 상세로 들어간다 (ADR-22)."""
+    """전체 일차를 한 줄에 하나씩 보여 준다. 골라서 상세로 들어간다 (ADR-22, ADR-34).
+
+    줄마다 외운 단어 비율을 가로 막대로 그린다. 카드를 모두 보면 그 일차 단어를 다 외운 것으로 치므로
+    (시험 남음·완료) 외운 수는 단어 수와 같고, 학습 전이면 0 이다.
+    """
     session = app_session()
     show = request.args.get("show", "all")
     if show not in {key for key, _, _ in DAY_FILTERS}:
@@ -185,12 +188,17 @@ def days():
                 counts[key] += 1
         if wanted is not None and status not in wanted:
             continue
+        learned = 0 if status is DayStatus.AVAILABLE else len(words)
         cards.append(
             {
                 "day_no": day.day_no,
                 "first": words[0].word,
                 "last": words[-1].word,
+                "start": day.start + 1,
+                "end": day.end,
                 "count": len(words),
+                "learned": learned,
+                "learned_percent": round(learned / len(words) * 100) if words else 0,
                 "status": status,
                 "is_current": day.day_no == current,
             }

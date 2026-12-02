@@ -9,7 +9,7 @@
   {% if kind == ExamKind.RANDOM %}
     {{ page_heading("실력 시험") }}
   {% else %}
-    {{ page_header(title, back_url) }}
+    {{ page_heading(title, back_url=back_url, back_label="뒤로") }}
   {% endif %}
 {% endblock %}
 

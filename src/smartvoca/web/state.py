@@ -198,7 +198,7 @@ def cheer(correct: int, total: int) -> str:
         return "거의 다 맞혔습니다. 아주 좋아요."
     if ratio >= 0.6:
         return "잘하고 있어요. 틀린 단어만 한 번 더 보면 됩니다."
-    return "괜찮아요. 틀린 단어는 오답 학습에서 다시 볼 수 있습니다."
+    return "괜찮아요. 틀린 단어는 오답 노트에서 다시 볼 수 있습니다."
 
 
 def score_tone(correct: int, total: int) -> str:

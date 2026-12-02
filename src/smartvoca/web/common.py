@@ -81,15 +81,16 @@ def save_error(error: Exception) -> None:
     flash(f"학습 기록을 저장하지 못했습니다. ({error})", "error")
 
 
-# 메뉴 막대의 항목: (이름, 엔드포인트, 이 항목을 켜 둘 화면들)
+# 왼쪽 메뉴(사이드바, ADR-34)의 항목: (이름, 엔드포인트, 이 항목을 켜 둘 화면들, 아이콘 이름)
+# 아이콘 그림은 templates/macros.html 의 icon() 에 있다
 NAV_ITEMS = (
-    ("홈", "main.home", {"main.home"}),
-    ("일차", "main.days", {"main.days", "main.day_detail", "main.cards"}),
-    ("오답 학습", "main.wrong_list", {"main.wrong_list"}),
-    ("시험", "main.exam_setup", {"main.exam_setup"}),
-    ("통계", "main.stats", {"main.stats"}),
-    ("단어 관리", "main.wordbook", {"main.wordbook", "main.import_wordbook", "main.word_edit"}),
-    ("설정", "main.settings", {"main.settings"}),
+    ("홈", "main.home", {"main.home"}, "home"),
+    ("일차 목록", "main.days", {"main.days", "main.day_detail", "main.cards"}, "calendar"),
+    ("실력 시험", "main.exam_setup", {"main.exam_setup"}, "check"),
+    ("오답 노트", "main.wrong_list", {"main.wrong_list"}, "alert"),
+    ("통계", "main.stats", {"main.stats"}, "chart"),
+    ("단어장", "main.wordbook", {"main.wordbook", "main.import_wordbook", "main.word_edit"}, "book"),
+    ("설정", "main.settings", {"main.settings"}, "gear"),
 )
 
 
@@ -107,7 +108,7 @@ THEME_ACCENTS = (
 
 
 def _nav_endpoint() -> str | None:
-    """메뉴에서 켤 항목을 고를 때 쓰는 엔드포인트. 오답 카드 학습은 '오답 학습'에 속한다."""
+    """메뉴에서 켤 항목을 고를 때 쓰는 엔드포인트. 오답 카드 학습은 '오답 노트'에 속한다."""
     endpoint = request.endpoint
     if endpoint == "main.cards":
         study = web_state().cards

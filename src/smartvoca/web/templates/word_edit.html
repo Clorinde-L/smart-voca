@@ -1,11 +1,11 @@
 {#- 2026-11-25 - smart-voca - 단어 수정 (VOCA-FR-002)
     파일 위치: src/smartvoca/web/templates/word_edit.html -#}
 {% extends "base.html" %}
-{% from "macros.html" import page_header %}
+{% from "macros.html" import page_heading %}
 
 {% block title %}단어 수정 · 스마트 보카{% endblock %}
 
-{% block header %}{{ page_header("단어 수정", back_url, back_label="← 단어 관리") }}{% endblock %}
+{% block header %}{{ page_heading("단어 수정", back_url=back_url, back_label="단어장") }}{% endblock %}
 
 {% block content %}
   <form method="post" action="{{ url_for('main.word_update', word_id=word.id) }}" class="panel form-stack" data-testid="edit-form">

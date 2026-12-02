@@ -2,12 +2,12 @@
     파일 위치: src/smartvoca/web/templates/exam.html
     2026-11-25 형식(4지선다·단답형·OX)과 방향(영→한·한→영)에 따라 문제를 그린다 (ADR-27) -#}
 {% extends "base.html" %}
-{% from "macros.html" import page_header, key_hints, speak_button %}
+{% from "macros.html" import key_hints, speak_button, icon %}
 
 {% block title %}{{ run.title }} · 스마트 보카{% endblock %}
 {#- 시험 중에는 메뉴 막대를 숨긴다. 나가려면 '뒤로'(DL-03 확인)를 거친다 -#}
 {% block nav %}{% endblock %}
-{% block page_class %}no-nav{% endblock %}
+{% block page_class %}page-focus{% endblock %}
 
 {% block header %}
   {#- '뒤로'는 링크가 아니라 그만두기 폼이다. 누르면 DL-03 으로 먼저 묻는다 -#}
@@ -17,7 +17,7 @@
             data-confirm-title="시험 중단"
             data-confirm="시험을 그만둘까요? 지금까지 고른 답은 저장되지 않고 이 시험은 없던 것이 됩니다."
             data-confirm-yes="그만두기" data-confirm-no="계속 풀기">
-        <button class="button button-ghost" data-key="Escape">← 뒤로</button>
+        <button class="button button-ghost" data-key="Escape">{{ icon("chevron-left", 18) }}뒤로</button>
       </form>
     </div>
     <h1 class="page-title">{{ run.title }}</h1>

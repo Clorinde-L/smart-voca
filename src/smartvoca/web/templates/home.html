@@ -1,24 +1,32 @@
-{#- 2026-11-25 - smart-voca - S-01 메인: 오늘의 학습, 현황, 일차 한눈에
+{#- 2026-11-25 - smart-voca - S-01 메인: 오늘의 학습과 현황
     파일 위치: src/smartvoca/web/templates/home.html
-    2026-11-25 UI 개편: 메뉴 카드는 메뉴 막대로 옮기고 '일차 한눈에'를 더함 (ADR-22) -#}
+    2026-11-25 UI 개편: 메뉴 카드는 메뉴 막대로 옮기고 '일차 한눈에'를 더함 (ADR-22)
+    2026-12-02 UI 개편(ADR-34): '일차 한눈에'와 '실력 시험' 칸을 뺌. 일차는 일차 목록, 실력 시험은 왼쪽 메뉴에서 -#}
 {% extends "base.html" %}
-{% from "macros.html" import key_hints %}
+{% from "macros.html" import key_hints, icon %}
+
+{% block header %}
+  <header class="page-heading">
+    <p class="muted">안녕하세요, {{ current_user.name }} 님</p>
+    <h1>오늘의 학습</h1>
+  </header>
+{% endblock %}
 
 {% block content %}
   {#- 들어오자마자 '오늘 할 일'이 가장 크게 보이게 한다 (UI/UX 설계서 §1.1) -#}
-  <section class="hero">
+  <section class="hero panel" aria-label="오늘의 학습">
     <div class="hero-top">
-      <div>
-        <p class="hero-label">오늘의 학습 · 안 끝낸 가장 앞 일차</p>
+      <div class="hero-text">
+        <span class="hero-label">안 끝낸 가장 앞 일차</span>
         {% if today %}
           <p class="hero-day" data-testid="today">{{ today.day_no }}일차</p>
           <p class="hero-sub">
-            단어 {{ "{:,}".format(today.start) }} ~ {{ "{:,}".format(today.end) }} · {{ today.count }}개
+            단어 {{ "{:,}".format(today.start) }} – {{ "{:,}".format(today.end) }} · {{ today.count }}개
             {%- if today.memorized %} · 암기 완료, 시험이 남았습니다{% endif %}
           </p>
         {% elif not summary.total_words %}
           <p class="hero-day" data-testid="today">단어가 없습니다</p>
-          <p class="hero-sub">단어 관리에서 단어를 등록하거나 CSV 를 가져와 주세요.</p>
+          <p class="hero-sub">단어장에서 단어를 등록하거나 CSV 를 가져와 주세요.</p>
         {% else %}
           <p class="hero-day" data-testid="today">모든 일차를 완료했습니다</p>
           <p class="hero-sub">일차 목록에서 아무 일차나 골라 다시 학습하거나 시험을 볼 수 있습니다.</p>
@@ -26,58 +34,32 @@
       </div>
       {% if today %}
         <div class="hero-actions">
-          <a class="hero-link" href="{{ url_for('main.day_detail', day_no=today.day_no) }}">단어 미리보기</a>
+          <a class="button button-large" href="{{ url_for('main.day_detail', day_no=today.day_no) }}">단어 미리보기</a>
           <form method="post" action="{{ url_for('main.study_today') }}">
-            <button class="button button-on-primary button-large" data-key="Enter" data-testid="start">
-              {{ today.day_no }}일차 {{ "이어서 하기" if today.memorized else "학습 시작" }}
+            <button class="button button-primary button-large" data-key="Enter" data-testid="start">
+              {{ today.day_no }}일차 {{ "이어서 하기" if today.memorized else "학습 시작" }}{{ icon("arrow-right", 18) }}
             </button>
           </form>
         </div>
       {% endif %}
     </div>
     <div class="hero-progress">
-      <progress max="{{ summary.total_days }}" value="{{ summary.done_days }}"></progress>
-      <span data-testid="progress">{{ summary.done_days }} / {{ summary.total_days }} 일차 완료</span>
+      <div class="hero-progress-text">
+        <span class="muted">전체 진도</span>
+        <span data-testid="progress">{{ summary.done_days }} / {{ summary.total_days }} 일차 완료</span>
+      </div>
+      <progress max="{{ summary.total_days or 1 }}" value="{{ summary.done_days }}" aria-label="전체 진도"></progress>
     </div>
   </section>
 
-  <section class="tiles">
-    <div class="tile"><p class="tile-label">완료한 일차</p><p class="tile-value">{{ summary.done_days }}일</p></div>
-    <div class="tile"><p class="tile-label">시험이 남은 일차</p><p class="tile-value">{{ summary.memorized_days }}일</p></div>
-    <a class="tile" href="{{ url_for('main.stats') }}" data-testid="tile-memorized"><p class="tile-label">외운 단어 →</p><p class="tile-value">{{ "{:,}".format(summary.memorized_words) }} <span class="tile-total">/ {{ "{:,}".format(summary.total_words) }}</span></p></a>
-    <a class="tile" href="{{ url_for('main.wrong_list') }}" data-testid="tile-wrong"><p class="tile-label">오답 단어 →</p><p class="tile-value">{{ "{:,}".format(summary.wrong_list_size) }}개</p></a>
+  <section class="tiles" aria-label="학습 현황">
+    <div class="tile"><p class="tile-label">완료한 일차</p><p class="tile-value">{{ summary.done_days }}<span class="tile-total"> 일</span></p></div>
+    <div class="tile"><p class="tile-label">시험이 남은 일차</p><p class="tile-value">{{ summary.memorized_days }}<span class="tile-total"> 일</span></p></div>
+    <a class="tile" href="{{ url_for('main.stats') }}" data-testid="tile-memorized"><p class="tile-label">외운 단어 <span aria-hidden="true">→</span></p><p class="tile-value">{{ "{:,}".format(summary.memorized_words) }}<span class="tile-total"> / {{ "{:,}".format(summary.total_words) }}</span></p></a>
+    <a class="tile" href="{{ url_for('main.wrong_list') }}" data-testid="tile-wrong"><p class="tile-label">오답 단어 <span aria-hidden="true">→</span></p><p class="tile-value{% if summary.wrong_list_size %} danger{% endif %}">{{ "{:,}".format(summary.wrong_list_size) }}<span class="tile-total"> 개</span></p></a>
   </section>
 
-  <section class="panel">
-    <div class="section-head">
-      <h2 class="section-title">일차 한눈에</h2>
-      <a class="muted" href="{{ url_for('main.days') }}">일차 목록 →</a>
-    </div>
-    <p class="muted">아무 일차나 눌러 단어를 보고 학습할 수 있습니다.</p>
-    <nav class="day-map" aria-label="전체 일차" data-testid="day-map" style="margin-top: 12px">
-      {% for day_no, status in day_map %}
-        <a class="day-cell status-{{ status.name | lower }}{% if today and today.day_no == day_no %} is-current{% endif %}"
-           href="{{ url_for('main.day_detail', day_no=day_no) }}" title="{{ day_no }}일차 · {{ status.value }}"
-           aria-label="{{ day_no }}일차, {{ status.value }}">{{ day_no }}</a>
-      {% endfor %}
-    </nav>
-    <div class="legend" style="margin-top: 12px">
-      <span class="legend-item"><span class="legend-swatch"></span>학습 전</span>
-      <span class="legend-item"><span class="legend-swatch status-memorized"></span>시험 남음</span>
-      <span class="legend-item"><span class="legend-swatch status-done"></span>완료</span>
-      <span class="legend-item"><span class="legend-swatch is-current"></span>오늘의 학습</span>
-    </div>
-  </section>
-
-  <section class="panel row wrap">
-    <div class="grow">
-      <h2 class="section-title">실력 시험</h2>
-      <p class="muted">문제 수와 방향·형식을 골라 외운 단어에서 시험을 봅니다. 안 본 단어·오래된 단어·자주 틀린 단어가 더 자주 나옵니다.</p>
-    </div>
-    <a class="button button-primary button-wide" href="{{ url_for('main.exam_setup') }}" data-testid="random-exam">실력 시험 보기</a>
-  </section>
-
-  <p class="muted center" data-testid="wordbook-label">단어장 {{ "{:,}".format(summary.total_words) }} 단어 · 하루 {{ settings.day_size }}단어 · {{ summary.total_days }}일차</p>
+  <p class="muted page-foot" data-testid="wordbook-label">단어장 {{ "{:,}".format(summary.total_words) }} 단어 · 하루 {{ settings.day_size }}단어 · {{ summary.total_days }}일차</p>
 {% endblock %}
 
 {% block keyhints %}

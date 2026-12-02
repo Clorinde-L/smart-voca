@@ -3,9 +3,9 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_heading, key_hints %}
 
-{% block title %}단어 관리 · 스마트 보카{% endblock %}
+{% block title %}단어장 · 스마트 보카{% endblock %}
 
-{% block header %}{{ page_heading("단어 관리", "{:,} 단어 · {}일차".format(total, day_count)) }}{% endblock %}
+{% block header %}{{ page_heading("단어장", "{:,} 단어 · {}일차".format(total, day_count)) }}{% endblock %}
 
 {% block content %}
   {#- VOCA-FR-001 직접 등록. 입력에 문제가 있으면 적은 값을 그대로 돌려준다 -#}
@@ -53,7 +53,7 @@
   {% if rows %}
     <div class="table-wrap table-scroll">
       <table class="table table-fixed" data-testid="word-table">
-        <colgroup><col style="width: 78px"><col style="width: 190px"><col><col style="width: 132px"></colgroup>
+        <colgroup><col style="width: 104px"><col style="width: 190px"><col><col style="width: 160px"></colgroup>
         <thead><tr><th>일차</th><th>영단어</th><th>뜻</th><th class="end">관리</th></tr></thead>
         <tbody>
           {% for day_no, word in rows %}
