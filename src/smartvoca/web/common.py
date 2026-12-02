@@ -142,27 +142,15 @@ def template_globals() -> dict:
 def _guard_request():
     """다른 웹사이트가 몰래 이 서버로 폼을 보내 기록을 지우는 일을 막는다.
 
-    1) 최신 브라우저는 Sec-Fetch-Site 를 붙인다(페이지 스크립트가 바꿀 수 없다). cross-site 면 거절한다.
-       앱이 자기 호스트를 몰라도 되므로, 학교 서버 프록시가 Host 를 localhost:8080 처럼 바꿔 넘겨도 맞게 판단한다.
-    2) 이 헤더가 없는 옛 브라우저는 출처(Origin, 없으면 Referer)의 호스트를 비교한다.
-       프록시가 원래 호스트를 X-Forwarded-Host 로 알려 주면 그것도 이 서버로 인정한다.
-       호스트만 비교하는 이유: 프록시가 https 를 받고 앱에는 http 로 넘기기 때문이다 (ADR-30).
+    브라우저는 폼을 보낼 때 출처(Origin, 없으면 Referer)를 붙인다. 출처의 호스트가 이 서버가 아니면 거절한다.
+    호스트만 비교하는 이유: 학교 서버에서는 앞단 프록시가 https 를 받고 앱에는 http 로 넘기므로
+    주소 전체(http://… 와 https://…)를 비교하면 정상 요청도 막힌다 (ADR-30).
     출처가 없는 요청(브라우저가 아닌 테스트 클라이언트 등)은 통과시킨다.
     """
-    if request.method != "POST":
-        return
-    fetch_site = request.headers.get("Sec-Fetch-Site")
-    if fetch_site is not None:
-        if fetch_site == "cross-site":
+    if request.method == "POST":
+        origin = request.headers.get("Origin") or request.headers.get("Referer")
+        if origin is not None and urlsplit(origin).netloc != request.host:
             abort(403)
-        return
-    origin = request.headers.get("Origin") or request.headers.get("Referer")
-    if origin is None:
-        return
-    forwarded = request.headers.get("X-Forwarded-Host", "")
-    my_hosts = {request.host, *(host.strip() for host in forwarded.split(",") if host.strip())}
-    if urlsplit(origin).netloc not in my_hosts:
-        abort(403)
 
 
 @bp.before_app_request
