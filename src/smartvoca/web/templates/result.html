@@ -46,9 +46,17 @@
           {% for item in view.wrong_items %}
             {% set q = item.question %}
             <tr>
-              <td class="strong"{% if q.direction == Direction.EN_KO %} lang="en"{% endif %}>{{ q.prompt }}</td>
-              <td>{{ q.answer }}</td>
-              <td>
+              {% if q.direction == Direction.SENTENCE %}
+                {#- 문장 빈칸: 예문과 해석을 함께 보여 줘 무엇을 놓쳤는지 알 수 있게 한다 (ADR-35) -#}
+                <td><span lang="en">{{ q.prompt | show_blank }}</span>
+                  {%- if q.target.example_ko %}<br><span class="muted small">{{ q.target.example_ko }}</span>{% endif %}</td>
+              {% else %}
+                <td class="strong"{% if q.direction == Direction.EN_KO %} lang="en"{% endif %}>{{ q.prompt }}</td>
+              {% endif %}
+              {#- 한→영·문장 빈칸의 답은 영단어: 낱말 중간에서 줄을 바꾸지 않는다 -#}
+              {% set en_answer = q.direction != Direction.EN_KO %}
+              <td{% if en_answer %} class="nowrap" lang="en"{% endif %}>{{ q.answer }}</td>
+              <td{% if en_answer %} class="nowrap" lang="en"{% endif %}>
                 {%- if q.format == QuestionFormat.OX -%}
                   {{ item.given }} (보기: {{ q.shown }})
                 {%- else -%}

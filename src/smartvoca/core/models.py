@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # 2026-11-11 - smart-voca - 모든 계층이 함께 쓰는 자료형, 열거형, 상수
 # 파일 위치: src/smartvoca/core/models.py
+# 2026-12-02 예문 빈칸 문제(ADR-35): Word·WordEntry 의 예문, 방향 SENTENCE
 """자료형 정의 (프로세스 설계서 §1.3, 데이터 설계서 §3).
 
 2026-11-25 SQLite 전환(ADR-25)으로 파일 기록용 자료형(Progress, DayRecord …)을 없애고
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import NamedTuple
 
 CHOICE_COUNT = 4       # 4지선다
 GRADUATE_STREAK = 3    # 오답 시험에서 연속으로 이만큼 맞히면 오답 목록에서 뺀다
@@ -21,6 +23,7 @@ DEFAULT_USER_ID = 1
 
 MAX_WORD_LENGTH = 100
 MAX_MEANING_LENGTH = 300
+MAX_EXAMPLE_LENGTH = 300   # 예문·예문 해석 각각
 
 
 @dataclass(frozen=True)
@@ -33,12 +36,26 @@ class User:
 
 @dataclass(frozen=True)
 class Word:
-    """단어장의 한 줄. index 는 단어장 안의 순번(0 부터), id 는 DB 의 번호."""
+    """단어장의 한 줄. index 는 단어장 안의 순번(0 부터), id 는 DB 의 번호.
+
+    example 은 영단어가 든 영어 예문, example_ko 는 그 해석이다. 없으면 빈 글 (ADR-35).
+    """
 
     index: int
     word: str
     meaning: str
     id: int = 0
+    example: str = ""
+    example_ko: str = ""
+
+
+class WordEntry(NamedTuple):
+    """가져오거나 등록할 단어 1개 (CSV 한 줄). 예문은 없어도 된다."""
+
+    word: str
+    meaning: str
+    example: str = ""
+    example_ko: str = ""
 
 
 @dataclass(frozen=True)
@@ -63,15 +80,20 @@ class DayStatus(Enum):
 
 # ── 설정 (VOCA-FR-011, 061) ─────────────────────────────────
 class Direction(Enum):
-    """출제 방향 (VOCA-FR-023). MIX 는 문제마다 둘 중 하나를 무작위로 고른다."""
+    """문제 유형(출제 방향, VOCA-FR-023). MIX 는 문제마다 하나를 무작위로 고른다.
+
+    SENTENCE(2026-12-02, ADR-35): 영어 예문에서 영단어를 비우고 빈칸에 들어갈 단어를 맞힌다.
+    예문이 없는 단어는 영→한으로 낸다. 섞기는 예문이 있는 단어에서만 문장 빈칸을 고른다.
+    """
 
     EN_KO = "en_ko"
     KO_EN = "ko_en"
+    SENTENCE = "sentence"
     MIX = "mix"
 
     @property
     def label(self) -> str:
-        return {"en_ko": "영→한", "ko_en": "한→영", "mix": "섞기"}[self.value]
+        return {"en_ko": "영→한", "ko_en": "한→영", "sentence": "문장 빈칸", "mix": "섞기"}[self.value]
 
 
 class QuestionFormat(Enum):
@@ -138,6 +160,7 @@ class Question:
     - CHOICE: choices 4개 중 answer_index 가 정답
     - OX: shown 이 prompt 의 짝인지 고른다. choices 는 ("O", "X"), 맞는 짝이면 answer_index 0
     - SHORT: choices 가 비어 있고 answer 를 직접 입력한다
+    - SENTENCE 방향: prompt 는 빈칸(BLANK)을 넣은 예문, answer 는 예문에 실제로 쓰인 꼴(applied 등)
     """
 
     target: Word
@@ -241,7 +264,7 @@ class ValidationIssue:
 class ParsedWordbook:
     """읽은 CSV. duplicate_lines 는 파일 안에서 앞줄과 겹쳐 버린 줄 번호."""
 
-    entries: tuple[tuple[str, str], ...]
+    entries: tuple[WordEntry, ...]
     duplicate_lines: tuple[int, ...] = ()
 
 

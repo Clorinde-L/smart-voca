@@ -103,7 +103,7 @@ def test_시험_문항마다_형식_방향_정오_시각이_DB_에_남는다(ses
     assert tuple(exam_row) == ("day", 1, "mix", fmt.value, 20, 19)
     items = rows(session, "SELECT word, format, direction, is_correct, answered_at FROM exam_item")
     assert len(items) == 20
-    assert {r["direction"] for r in items} <= {"en_ko", "ko_en"}
+    assert {r["direction"] for r in items} <= {"en_ko", "ko_en", "sentence"}  # 섞기는 예문이 있으면 문장 빈칸도 (ADR-35)
     assert [r["word"] for r in items if not r["is_correct"]] == ["executive"]
     assert all(r["format"] == fmt.value and r["answered_at"] for r in items)
     assert session.day(1)[0] is DayStatus.DONE

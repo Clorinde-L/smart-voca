@@ -116,8 +116,10 @@ for (const form of document.querySelectorAll("form[data-autosubmit]")) {
 // ── 가린 뜻 열기 (UD-04) ───────────────────────────────────
 for (const button of document.querySelectorAll("[data-reveal]")) {
   button.addEventListener("click", () => {
-    const meaning = document.querySelector("[data-testid=meaning]");
-    if (meaning) meaning.hidden = false;
+    // 뜻과, 뜻을 드러내는 예문 해석(ADR-35)을 함께 연다
+    for (const hidden of document.querySelectorAll("[data-testid=meaning], [data-hide-with-meaning]")) {
+      hidden.hidden = false;
+    }
     button.remove(); // 이미 열었으니 Space 는 더 할 일이 없다
   });
 }

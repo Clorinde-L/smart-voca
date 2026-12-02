@@ -19,6 +19,18 @@
       <input class="input" type="text" name="meaning" value="{{ word.meaning }}" maxlength="300" required
              autocomplete="off" data-testid="edit-meaning">
     </label>
+    {#- 예문은 문장 빈칸 문제와 카드에 쓴다. 비워도 된다 (ADR-35) -#}
+    <label class="field">
+      <span class="field-label">예문 <span class="muted">(선택)</span></span>
+      <input class="input" type="text" name="example" value="{{ word.example }}" maxlength="300" lang="en"
+             autocomplete="off" placeholder="영단어가 들어간 영어 문장" data-testid="edit-example">
+      <span class="help">문장 빈칸 문제에서 영단어 자리를 비웁니다. 바뀐 꼴(applied, relocating)도 찾습니다.</span>
+    </label>
+    <label class="field">
+      <span class="field-label">예문 해석 <span class="muted">(선택)</span></span>
+      <input class="input" type="text" name="example_ko" value="{{ word.example_ko }}" maxlength="300"
+             autocomplete="off" data-testid="edit-example-ko">
+    </label>
     <p class="muted">고쳐도 이 단어의 암기·시험 이력과 오답 기록은 그대로 이어집니다.</p>
     <div class="row row-end">
       <a class="button" href="{{ back_url }}">취소</a>

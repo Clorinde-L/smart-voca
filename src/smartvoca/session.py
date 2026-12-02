@@ -48,6 +48,7 @@ from .core.models import (
     User,
     ValidationIssue,
     Word,
+    WordEntry,
     WrongEntry,
 )
 from .core.validation import check_word_input, clean_text
@@ -322,26 +323,31 @@ class AppSession:
     def get_word(self, word_id: int) -> Word | None:
         return next((word for word in self.words() if word.id == word_id), None)
 
-    def add_word(self, word: str, meaning: str) -> Word:
-        word, meaning = clean_text(word), clean_text(meaning)
-        problems = check_word_input(word, meaning)
+    @staticmethod
+    def _checked_entry(word: str, meaning: str, example: str, example_ko: str) -> WordEntry:
+        """입력을 다듬고 검사한다. 예문은 없어도 된다 (ADR-35)."""
+        entry = WordEntry(*(clean_text(text) for text in (word, meaning, example, example_ko)))
+        problems = check_word_input(*entry)
         if problems:
             raise WordInputError(problems)
+        return entry
+
+    def add_word(self, word: str, meaning: str, example: str = "", example_ko: str = "") -> Word:
+        entry = self._checked_entry(word, meaning, example, example_ko)
+        word = entry.word
         try:
             with self._tx() as conn:
-                word_id = repository.add_word(conn, word, meaning, self._now())
+                word_id = repository.add_word(conn, entry, self._now())
         except repository.DuplicateWordError:
             raise WordInputError([f'"{word}" 은(는) 이미 등록된 단어입니다.']) from None
         return self.get_word(word_id)
 
-    def update_word(self, word_id: int, word: str, meaning: str) -> None:
-        word, meaning = clean_text(word), clean_text(meaning)
-        problems = check_word_input(word, meaning)
-        if problems:
-            raise WordInputError(problems)
+    def update_word(self, word_id: int, word: str, meaning: str, example: str = "", example_ko: str = "") -> None:
+        entry = self._checked_entry(word, meaning, example, example_ko)
+        word = entry.word
         try:
             with self._tx() as conn:
-                repository.update_word(conn, word_id, word, meaning, self._now())
+                repository.update_word(conn, word_id, entry, self._now())
         except repository.DuplicateWordError:
             raise WordInputError([f'"{word}" 은(는) 이미 등록된 단어입니다.']) from None
         except repository.WordNotFoundError:

@@ -22,6 +22,15 @@
     </div>
     {#- 뜻은 CSV 뜻 칸 그대로, 길면 줄바꿈 (FR-10, NFR-07). 가리기를 켜면 숨겨 두고 Space 로 연다 (UD-04) -#}
     <p class="card-meaning" data-testid="meaning" {% if hide_meaning %}hidden{% endif %}>{{ word.meaning }}</p>
+    {#- 예문 (ADR-35): 영단어 자리를 강조한다. 해석은 뜻을 드러내므로 뜻과 함께 가린다 -#}
+    {% if word.example %}
+      <div class="card-example">
+        <p lang="en" data-testid="example">{{ word.example | highlight_word(word.word) }}</p>
+        {% if word.example_ko %}
+          <p class="muted" data-testid="example-ko" data-hide-with-meaning {% if hide_meaning %}hidden{% endif %}>{{ word.example_ko }}</p>
+        {% endif %}
+      </div>
+    {% endif %}
     {% if hide_meaning %}
       <button type="button" class="button" data-reveal data-key="Space">뜻 보기 (Space)</button>
     {% endif %}

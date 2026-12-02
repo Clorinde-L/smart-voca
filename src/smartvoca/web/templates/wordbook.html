@@ -21,11 +21,27 @@
              autocomplete="off" placeholder="예: [명] 안건, 의제" data-testid="add-meaning">
     </label>
     <button class="button button-primary" data-testid="add-submit">등록</button>
+    {#- 예문은 선택 (ADR-35). 적은 값이 있으면 펼친 채로 돌려준다 -#}
+    <details class="form-more"{% if form.get('example') or form.get('example_ko') %} open{% endif %}>
+      <summary>예문 추가 (선택) · 문장 빈칸 문제에 씁니다</summary>
+      <div class="form-row">
+        <label class="field grow-2">
+          <span class="field-label">예문</span>
+          <input class="input" type="text" name="example" value="{{ form.get('example', '') }}" maxlength="300" lang="en"
+                 autocomplete="off" placeholder="예: The board will review the agenda tomorrow." data-testid="add-example">
+        </label>
+        <label class="field grow-2">
+          <span class="field-label">예문 해석</span>
+          <input class="input" type="text" name="example_ko" value="{{ form.get('example_ko', '') }}" maxlength="300"
+                 autocomplete="off" placeholder="예: 이사회는 내일 안건을 검토할 것이다." data-testid="add-example-ko">
+        </label>
+      </div>
+    </details>
   </form>
 
   {#- VOCA-FR-003 CSV 가져오기와 내보내기 -#}
   <section class="row wrap">
-    <p class="muted grow">CSV(첫 줄 <code>영단어,뜻</code> 또는 <code>word,meaning</code>)를 가져오면 확인 화면에서 <b>추가</b>(이미 있는 단어는 건너뜀) 또는 <b>바꾸기</b>(전부 지우고 새로)를 고릅니다.</p>
+    <p class="muted grow">CSV(첫 줄 <code>영단어,뜻</code> 또는 <code>word,meaning</code>, 예문은 뒤에 <code>,예문,예문 해석</code>)를 가져오면 확인 화면에서 <b>추가</b>(이미 있는 단어는 건너뜀) 또는 <b>바꾸기</b>(전부 지우고 새로)를 고릅니다.</p>
     <form method="post" action="{{ url_for('main.import_wordbook') }}" enctype="multipart/form-data" data-autosubmit>
       <label class="button button-small file-button">CSV 가져오기
         <input type="file" name="file" accept=".csv,text/csv" hidden>
@@ -60,7 +76,10 @@
             <tr>
               <td><a href="{{ url_for('main.day_detail', day_no=day_no) }}">{{ day_no }}일차</a></td>
               <td class="strong" lang="en">{{ word.word }}</td>
-              <td class="ellipsis" title="{{ word.meaning }}">{{ word.meaning }}</td>
+              <td>
+                <div class="ellipsis" title="{{ word.meaning }}">{{ word.meaning }}</div>
+                {% if word.example %}<div class="ellipsis muted small" lang="en" title="{{ word.example }}">{{ word.example }}</div>{% endif %}
+              </td>
               <td class="end">
                 <span class="row tight row-end">
                   <a class="button button-small" href="{{ url_for('main.word_edit', word_id=word.id) }}" data-testid="edit-{{ word.id }}">수정</a>

@@ -3,6 +3,7 @@
 # 2026-11-25 - smart-voca - SQLite 연결, 테이블 자동 생성, 기본 단어장 등록 (VOCA-NFR-002, 003, ADR-25)
 # 파일 위치: src/smartvoca/storage/db.py
 # 2026-12-02 로그인(ADR-33): app_user.password_hash 열, 예전 DB 에 열 붙이기, 시연용 test 계정 만들기
+# 2026-12-02 예문(ADR-35): word.example·example_ko 열, 예전 DB 에는 열을 붙이고 기본 단어장 예문을 채운다
 """DB 파일 위치는 부르는 쪽이 준다 (paths.db_path → 환경변수 DB_PATH, 서버는 /data/voca.db).
 
 처음 실행하면 테이블을 스스로 만들고(NFR-003), 빈 DB 에는 기본 단어장을 넣는다.
@@ -20,7 +21,7 @@ from ..core import auth
 from ..core.models import DEFAULT_USER_ID, Settings
 from .wordbook_csv import read_wordbook_csv
 
-SCHEMA_VERSION = 2          # 2: app_user.password_hash (2026-12-02)
+SCHEMA_VERSION = 3          # 2: app_user.password_hash, 3: word.example·example_ko (2026-12-02)
 DEFAULT_USER_NAME = "guest"  # 로그인 이전 기록의 주인. 비밀번호가 없어 로그인할 수 없다
 
 # 시연·채점용 공개 계정 (ADR-33). README 에 적어 두는 공개 정보라 비밀값(NFR-004)이 아니다.
@@ -43,6 +44,8 @@ CREATE TABLE IF NOT EXISTS word (
     id          INTEGER PRIMARY KEY,
     word        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
     meaning     TEXT    NOT NULL,
+    example     TEXT    NOT NULL DEFAULT '',
+    example_ko  TEXT    NOT NULL DEFAULT '',
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL
 );
@@ -144,7 +147,7 @@ def init_db(db_path: Path, default_csv_path: Path | None, now: str) -> int:
     with transaction(db_path) as conn:
         first_time = conn.execute("PRAGMA user_version").fetchone()[0] == 0
         conn.executescript(SCHEMA)
-        _add_missing_columns(conn)
+        _add_missing_columns(conn, default_csv_path)
         conn.execute(
             "INSERT OR IGNORE INTO app_user (id, name, created_at) VALUES (?, ?, ?)",
             (DEFAULT_USER_ID, DEFAULT_USER_NAME, now),
@@ -174,16 +177,17 @@ def init_db(db_path: Path, default_csv_path: Path | None, now: str) -> int:
             if parsed is None:
                 raise ValueError("기본 단어장을 읽을 수 없습니다: " + "; ".join(i.message for i in issues))
             conn.executemany(
-                "INSERT OR IGNORE INTO word (word, meaning, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                [(word, meaning, now, now) for word, meaning in parsed.entries],
+                "INSERT OR IGNORE INTO word (word, meaning, example, example_ko, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [(*entry, now, now) for entry in parsed.entries],
             )
             seeded = len(parsed.entries)
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return seeded
 
 
-def _add_missing_columns(conn: sqlite3.Connection) -> None:
-    """예전 버전(SCHEMA_VERSION 1)으로 만든 DB 에 새 열을 붙인다.
+def _add_missing_columns(conn: sqlite3.Connection, default_csv_path: Path | None) -> None:
+    """예전 버전으로 만든 DB 에 새 열을 붙인다.
 
     CREATE TABLE IF NOT EXISTS 는 이미 있는 테이블을 고치지 않는다. 서버의 /data/voca.db 는
     재배포해도 남으므로, 열이 없으면 ALTER TABLE 로 붙인다. 기존 기록은 그대로 남는다.
@@ -191,3 +195,25 @@ def _add_missing_columns(conn: sqlite3.Connection) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(app_user)")}
     if "password_hash" not in columns:
         conn.execute("ALTER TABLE app_user ADD COLUMN password_hash TEXT")
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(word)")}
+    if "example" not in columns:
+        conn.execute("ALTER TABLE word ADD COLUMN example TEXT NOT NULL DEFAULT ''")
+        conn.execute("ALTER TABLE word ADD COLUMN example_ko TEXT NOT NULL DEFAULT ''")
+        _fill_default_examples(conn, default_csv_path)
+
+
+def _fill_default_examples(conn: sqlite3.Connection, default_csv_path: Path | None) -> None:
+    """예문 열을 막 붙인 DB 에, 기본 단어장과 같은 단어의 예문을 채운다 (ADR-35).
+
+    열을 붙일 때 한 번만 한다. 그 뒤에 사용자가 예문을 지웠다면 다시 채우지 않아야 하기 때문이다.
+    뜻을 고친 단어도 영단어가 같으면 채운다 — 예문은 영단어에 딸린 것이다.
+    """
+    if default_csv_path is None:
+        return
+    parsed, _ = read_wordbook_csv(default_csv_path)
+    if parsed is None:
+        return
+    conn.executemany(
+        "UPDATE word SET example = ?, example_ko = ? WHERE word = ? AND example = ''",
+        [(entry.example, entry.example_ko, entry.word) for entry in parsed.entries if entry.example],
+    )

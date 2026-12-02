@@ -16,9 +16,11 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, request, url_for
 from flask import session as cookie
+from markupsafe import Markup, escape
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from ..core.models import GRADUATE_STREAK, DayStatus, Direction, ExamKind, QuestionFormat, User
+from ..core.sentence import BLANK, find_blank
 from ..session import AppSession
 from .state import CardMode, StateStore, WebState
 
@@ -115,6 +117,26 @@ def _nav_endpoint() -> str | None:
         if study is not None and study.mode is CardMode.WRONG:
             return "main.wrong_list"
     return endpoint
+
+
+# ── 예문 그리기 (ADR-35) ────────────────────────────────────
+# 글은 모두 escape 한 뒤 표시 태그만 붙인다. 사용자가 적은 예문에 HTML 이 들어 있어도 글자로 보인다
+def highlight_word(sentence: str, word: str) -> Markup:
+    """카드의 예문: 영단어 자리를 <mark> 로 강조한다. 못 찾으면 예문 그대로."""
+    span = find_blank(sentence, word)
+    if span is None:
+        return escape(sentence)
+    start, end = span
+    return escape(sentence[:start]) + Markup('<mark class="example-word">') + escape(sentence[start:end])         + Markup("</mark>") + escape(sentence[end:])
+
+
+def show_blank(prompt: str) -> Markup:
+    """문장 빈칸 문제: 빈칸 표시(BLANK)를 밑줄 칸으로 그린다."""
+    blank = Markup('<span class="blank" aria-label="빈칸"></span>')
+    return blank.join(escape(part) for part in prompt.split(BLANK))
+
+
+TEMPLATE_FILTERS = {"highlight_word": highlight_word, "show_blank": show_blank}
 
 
 def template_globals() -> dict:

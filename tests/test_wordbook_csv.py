@@ -10,7 +10,7 @@ import io
 import pytest
 from conftest import DEFAULT_CSV, DEFAULT_WORD_COUNT, make_words
 
-from smartvoca.core.models import WrongEntry
+from smartvoca.core.models import WordEntry, WrongEntry
 from smartvoca.storage.wordbook_csv import (
     decode_csv_bytes,
     encode_csv,
@@ -34,7 +34,7 @@ def test_기본_단어장을_읽는다():
 def test_과제_제공_형식과_기존_형식의_헤더를_모두_받는다(header):
     parsed, issues = parse(header, "agenda,안건", 'issue,"문제, 쟁점"')
     assert issues == []
-    assert parsed.entries == (("agenda", "안건"), ("issue", "문제, 쟁점"))
+    assert parsed.entries == (WordEntry("agenda", "안건"), WordEntry("issue", "문제, 쟁점"))
 
 
 def test_BOM_이_있든_없든_CP949_든_읽는다():
@@ -43,13 +43,13 @@ def test_BOM_이_있든_없든_CP949_든_읽는다():
         decoded, issue = decode_csv_bytes(data)
         assert issue is None
         parsed, issues = parse_wordbook_text(decoded)
-        assert issues == [] and parsed.entries == (("agenda", "안건"),)
+        assert issues == [] and parsed.entries == (WordEntry("agenda", "안건"),)
 
 
 def test_파일_안의_중복은_앞줄만_쓰고_줄_번호를_알려_준다():
     parsed, issues = parse("영단어,뜻", "agenda,안건", "Agenda,다른 뜻", "memo,메모", "agenda,또")
     assert issues == []
-    assert parsed.entries == (("agenda", "안건"), ("memo", "메모"))
+    assert parsed.entries == (WordEntry("agenda", "안건"), WordEntry("memo", "메모"))
     assert parsed.duplicate_lines == (3, 5)
 
 
@@ -77,7 +77,7 @@ def test_내보낸_단어장을_다시_읽으면_같다():
     words = make_words(5)
     text = wordbook_csv_text(words)
     parsed, issues = parse_wordbook_text(text)
-    assert issues == [] and parsed.entries == tuple((w.word, w.meaning) for w in words)
+    assert issues == [] and parsed.entries == tuple(WordEntry(w.word, w.meaning) for w in words)
     assert encode_csv(text).startswith(b"\xef\xbb\xbf")  # 엑셀 한글 깨짐 방지 BOM (NFR-08)
 
 

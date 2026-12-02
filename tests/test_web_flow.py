@@ -454,3 +454,48 @@ def test_강조색마다_CSS_블록이_있다():
     css = (Path(smartvoca.web.__file__).parent / "static" / "style.css").read_text(encoding="utf-8")
     for value, _ in THEME_ACCENTS:
         assert f'[data-accent="{value}"]' in css, value
+
+
+# ── 문장 빈칸 (ADR-35) ─────────────────────────────────────
+def give_examples(ctx, day_size: int = 20) -> None:
+    """1일차 단어마다 예문을 단다 (기본 단어장의 예문과 상관없이 같은 결과가 나오게)."""
+    for word in ctx.session.words()[:day_size]:
+        ctx.session.update_word(word.id, word.word, word.meaning, f"Our team discussed the {word.word} today.", "해석")
+
+
+@pytest.mark.parametrize("fmt", ["choice", "short", "ox"])
+def test_문장_빈칸으로_시험을_본다(client, ctx, fmt):
+    give_examples(ctx)
+    client.post("/study/today")
+    view_all_cards(client, ctx)
+    start_exam(client, direction="sentence", fmt=fmt)
+    question = state_of(client, ctx).exam.question
+    shown = page(client.get("/exam"))
+    assert shown.texts["format"].endswith("문장 빈칸")
+    assert shown.texts["word"] == " ".join(question.prompt.replace("_____", "").split())
+    assert question.target.word not in shown.texts["word"]
+    answer_all(client, ctx, wrong_positions={0})
+    client.post("/exam/submit")
+    result = client.get("/result").get_data(as_text=True)
+    assert "19 / 20" in result and 'class="blank"' in result and "해석" in result
+
+
+def test_카드에_예문을_보여_주고_해석은_뜻과_함께_가린다(client, ctx):
+    give_examples(ctx)
+    client.post("/study/today")
+    card = page(client.get("/cards"))
+    word = state_of(client, ctx).cards.deck.current.word
+    assert card.texts["example"] == f"Our team discussed the {word.word} today."
+    assert "<mark" in client.get("/cards").get_data(as_text=True)
+    client.post("/cards/hide", data={"hide": "on"})
+    assert "hidden" in page(client.get("/cards")).attrs["example-ko"]
+
+
+def test_단어를_예문과_함께_등록하고_예문이_틀리면_알린다(client, ctx):
+    client.post("/words", data={"word": "zebra", "meaning": "[명] 얼룩말", "example": "A zebra ran.", "example_ko": "얼룩말이 달렸다."})
+    word = next(w for w in ctx.session.words() if w.word == "zebra")
+    assert (word.example, word.example_ko) == ("A zebra ran.", "얼룩말이 달렸다.")
+    assert page(client.get(f"/words/{word.id}/edit")).attrs["edit-example"]["value"] == "A zebra ran."
+    bad = client.post("/words", data={"word": "yak", "meaning": "[명] 야크", "example": "A horse ran."}, follow_redirects=True)
+    assert "들어 있어야" in bad.get_data(as_text=True)
+    assert all(w.word != "yak" for w in ctx.session.words())

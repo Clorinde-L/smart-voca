@@ -45,15 +45,22 @@ def wordbook():
 
 
 # ── 등록·수정·삭제 (VOCA-FR-001, 002) ───────────────────────
+WORD_FIELDS = ("word", "meaning", "example", "example_ko")   # 예문 두 칸은 비워도 된다 (ADR-35)
+
+
+def _word_form() -> dict[str, str]:
+    return {name: request.form.get(name, "") for name in WORD_FIELDS}
+
+
 @bp.post("/words")
 def word_add():
-    word, meaning = request.form.get("word", ""), request.form.get("meaning", "")
+    form = _word_form()
     try:
-        added = app_session().add_word(word, meaning)
+        added = app_session().add_word(**form)
     except WordInputError as error:
         for problem in error.problems:
             flash(problem, "error")
-        return redirect(url_for("main.wordbook", word=word, meaning=meaning) + "#add")
+        return redirect(url_for("main.wordbook", **{k: v for k, v in form.items() if v}) + "#add")
     except Exception as error:  # noqa: BLE001
         save_error(error)
         return redirect(url_for("main.wordbook"))
@@ -71,9 +78,10 @@ def word_edit(word_id: int):
 
 @bp.post("/words/<int:word_id>/edit")
 def word_update(word_id: int):
-    word, meaning = request.form.get("word", ""), request.form.get("meaning", "")
+    form = _word_form()
+    word = form["word"]
     try:
-        app_session().update_word(word_id, word, meaning)
+        app_session().update_word(word_id, **form)
     except LookupError:
         abort(404)
     except WordInputError as error:
@@ -147,7 +155,7 @@ def import_wordbook():
         )
     state.pending_import = PendingImport(file_name, parsed)
     existing = {word.word.casefold() for word in session.words()}
-    already = sum(word.casefold() in existing for word, _ in parsed.entries)
+    already = sum(entry.word.casefold() in existing for entry in parsed.entries)
     summary = session.summary()
     return render_template(  # DL-01
         "import_confirm.html",

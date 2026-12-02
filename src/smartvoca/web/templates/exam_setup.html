@@ -33,7 +33,7 @@
       <input type="hidden" name="kind" value="{{ kind.value }}">
       {% if day_no %}<input type="hidden" name="day" value="{{ day_no }}">{% endif %}
 
-      {{ choice_group("출제 방향", "direction", Direction, settings.exam_direction) }}
+      {{ choice_group("문제 유형", "direction", Direction, settings.exam_direction) }}
       {{ choice_group("출제 형식", "format", QuestionFormat, settings.exam_format) }}
 
       {% if kind == ExamKind.RANDOM %}
@@ -45,7 +45,8 @@
         </label>
       {% endif %}
 
-      <p class="muted">단답형: 영→한은 뜻 가운데 하나만 써도 정답입니다(띄어쓰기 무시). 한→영은 철자가 같아야 합니다(대소문자 무시).</p>
+      <p class="muted">문장 빈칸: 영어 예문의 빈칸에 들어갈 영단어를 맞힙니다. 예문이 없는 단어는 영→한으로 냅니다.<br>
+        단답형: 영→한은 뜻 가운데 하나만 써도 정답입니다(띄어쓰기 무시). 한→영·문장 빈칸은 철자가 같아야 합니다(대소문자 무시, 빈칸은 기본형도 정답).</p>
       <div class="row row-end">
         <a class="button" href="{{ back_url }}">취소</a>
         <button class="button button-primary button-wide" data-key="Enter" data-testid="start" autofocus>시험 시작</button>

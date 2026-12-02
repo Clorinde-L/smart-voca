@@ -10,7 +10,7 @@ from contextlib import closing
 import pytest
 from conftest import DEFAULT_CSV, DEFAULT_WORD_COUNT, small_csv
 
-from smartvoca.core.models import Direction, QuestionFormat, Settings, StudyCard
+from smartvoca.core.models import Direction, QuestionFormat, Settings, StudyCard, WordEntry
 from smartvoca.storage import db, repository
 
 NOW = "2026-11-25T09:00:00"
@@ -61,12 +61,12 @@ def conn(tmp_path):
 
 def test_영단어는_대소문자를_무시하고_중복을_막는다(conn):
     with pytest.raises(repository.DuplicateWordError):
-        repository.add_word(conn, "W1", "다른 뜻", NOW)
-    new_id = repository.add_word(conn, "agenda", "안건", NOW)
+        repository.add_word(conn, WordEntry("W1", "다른 뜻"), NOW)
+    new_id = repository.add_word(conn, WordEntry("agenda", "안건"), NOW)
     with pytest.raises(repository.DuplicateWordError):
-        repository.update_word(conn, new_id, "w2", "x", NOW)
+        repository.update_word(conn, new_id, WordEntry("w2", "x"), NOW)
     with pytest.raises(repository.WordNotFoundError):
-        repository.update_word(conn, 999, "zzz", "x", NOW)
+        repository.update_word(conn, 999, WordEntry("zzz", "x"), NOW)
     with pytest.raises(repository.WordNotFoundError):
         repository.delete_word(conn, 999)
 

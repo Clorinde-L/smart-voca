@@ -24,6 +24,7 @@ from ..core.models import (
     TrendPoint,
     User,
     Word,
+    WordEntry,
     WordStat,
     WrongRecord,
 )
@@ -67,26 +68,31 @@ def add_user(conn: sqlite3.Connection, name: str, password_hash: str, now: str) 
 # ── 단어 (VOCA-FR-001 ~ 004) ────────────────────────────────
 def list_words(conn: sqlite3.Connection) -> list[Word]:
     """단어장 순서(등록 순 = id 순)로 모든 단어."""
-    rows = conn.execute("SELECT id, word, meaning FROM word ORDER BY id").fetchall()
-    return [Word(index, row["word"], row["meaning"], row["id"]) for index, row in enumerate(rows)]
+    rows = conn.execute("SELECT id, word, meaning, example, example_ko FROM word ORDER BY id").fetchall()
+    return [
+        Word(index, row["word"], row["meaning"], row["id"], row["example"], row["example_ko"])
+        for index, row in enumerate(rows)
+    ]
 
 
-def add_word(conn: sqlite3.Connection, word: str, meaning: str, now: str) -> int:
+def add_word(conn: sqlite3.Connection, entry: WordEntry, now: str) -> int:
+    word = entry.word
     try:
         cursor = conn.execute(
-            "INSERT INTO word (word, meaning, created_at, updated_at) VALUES (?, ?, ?, ?)",
-            (word, meaning, now, now),
+            "INSERT INTO word (word, meaning, example, example_ko, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (*entry, now, now),
         )
     except sqlite3.IntegrityError as error:  # word 열의 UNIQUE COLLATE NOCASE
         raise DuplicateWordError(word) from error
     return cursor.lastrowid
 
 
-def update_word(conn: sqlite3.Connection, word_id: int, word: str, meaning: str, now: str) -> None:
+def update_word(conn: sqlite3.Connection, word_id: int, entry: WordEntry, now: str) -> None:
+    word = entry.word
     try:
         cursor = conn.execute(
-            "UPDATE word SET word = ?, meaning = ?, updated_at = ? WHERE id = ?",
-            (word, meaning, now, word_id),
+            "UPDATE word SET word = ?, meaning = ?, example = ?, example_ko = ?, updated_at = ? WHERE id = ?",
+            (*entry, now, word_id),
         )
     except sqlite3.IntegrityError as error:
         raise DuplicateWordError(word) from error
@@ -102,14 +108,15 @@ def delete_word(conn: sqlite3.Connection, word_id: int) -> None:
 
 
 def add_words_skipping_existing(
-    conn: sqlite3.Connection, entries: Iterable[tuple[str, str]], now: str
+    conn: sqlite3.Connection, entries: Iterable[WordEntry], now: str
 ) -> tuple[int, int]:
-    """여러 단어를 넣는다. 이미 있는 영단어는 건너뛰고 기존 뜻을 유지한다 (ADR-28). (넣은 수, 건너뛴 수)."""
+    """여러 단어를 넣는다. 이미 있는 영단어는 건너뛰고 기존 뜻·예문을 유지한다 (ADR-28). (넣은 수, 건너뛴 수)."""
     added = skipped = 0
-    for word, meaning in entries:
+    for entry in entries:
         cursor = conn.execute(
-            "INSERT OR IGNORE INTO word (word, meaning, created_at, updated_at) VALUES (?, ?, ?, ?)",
-            (word, meaning, now, now),
+            "INSERT OR IGNORE INTO word (word, meaning, example, example_ko, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (*WordEntry(*entry), now, now),
         )
         if cursor.rowcount:
             added += 1

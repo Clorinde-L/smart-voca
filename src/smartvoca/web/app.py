@@ -22,7 +22,7 @@ from flask import Flask
 
 from ..session import AppSession
 from . import routes_auth, routes_exam, routes_stats, routes_study, routes_words  # noqa: F401  라우트를 bp 에 붙인다
-from .common import EXTENSION_KEY, MAX_UPLOAD_BYTES, WebContext, bp, template_globals
+from .common import EXTENSION_KEY, MAX_UPLOAD_BYTES, TEMPLATE_FILTERS, WebContext, bp, template_globals
 from .state import StateStore
 
 
@@ -37,4 +37,5 @@ def create_app(session: AppSession, secret_key: str | None = None) -> Flask:
     app.extensions[EXTENSION_KEY] = WebContext(session, StateStore())
     app.register_blueprint(bp)
     app.context_processor(template_globals)
+    app.jinja_env.filters.update(TEMPLATE_FILTERS)
     return app
